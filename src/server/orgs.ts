@@ -7,6 +7,7 @@ import { createSession, destroyUserSessionsForOrg, sha256, type Session } from '
 import { config } from './config';
 import { getDb, schema } from './db/client';
 import { ApiError, badRequest, conflict, forbidden, notFound, pgCode, unauthorized } from './errors';
+import { mailTransport, sendMail } from './mail';
 
 const { organizations, users, memberships, invitations, sessions } = schema;
 
@@ -150,8 +151,9 @@ export async function removeMember(session: Session, userId: string) {
 const INVITE_DAYS = 7;
 
 /**
- * Creates a one-time invitation link. No email is sent (no email provider is connected): the link is
- * returned once to the inviter, who shares it. Only a hash of the token is stored.
+ * Creates a one-time invitation link and returns it once to the inviter. If the server has SMTP set up
+ * the link is also emailed; `emailed` says whether that happened, so the inviter knows if they still
+ * have to share it themselves. Only a hash of the token is stored.
  */
 export async function createInvitation(session: Session, input: { email: string; role: Role }) {
   assertMayAssign(session.role, null, input.role);
@@ -169,7 +171,28 @@ export async function createInvitation(session: Session, input: { email: string;
     .values({ orgId: session.orgId, email, role: input.role, tokenHash: sha256(token), invitedBy: session.userId, expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) })
     .returning();
   await audit(session.orgId, { type: 'user', userId: session.userId }, 'invitation.created', { type: 'invitation', id: invitation.id, summary: input.role });
-  return { id: invitation.id, email, role: input.role, expiresAt: invitation.expiresAt, link: `${config.appUrl}/invite/${token}` };
+  const link = `${config.appUrl}/invite/${token}`;
+  let emailed = false;
+  if (mailTransport() === 'smtp') {
+    try {
+      const sent = await sendMail({
+        to: email,
+        subject: `${session.userName} invited you to ${session.orgName} on Workforce AI`,
+        text: [
+          `${session.userName} invited you to join ${session.orgName} on Workforce AI.`,
+          '',
+          'Open this link to accept:',
+          link,
+          '',
+          `The link works once and expires in ${INVITE_DAYS} days. If you were not expecting it, ignore this message.`,
+        ].join('\n'),
+      });
+      emailed = sent.delivered;
+    } catch (error) {
+      console.error('[mail] invitation message failed', error instanceof Error ? error.message : error);
+    }
+  }
+  return { id: invitation.id, email, role: input.role, expiresAt: invitation.expiresAt, link, emailed };
 }
 
 export async function listInvitations(orgId: string) {

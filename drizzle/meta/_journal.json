@@ -22,6 +22,13 @@
       "when": 1798407417595,
       "tag": "0002_appointment_overlap",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798412848669,
+      "tag": "0003_widget_and_password_reset",
+      "breakpoints": true
     }
   ]
 }

@@ -23,7 +23,9 @@ const config: NextConfig = {
   async headers() {
     return [
       {
-        source: '/:path*',
+        // Everything except the chat widget's frame (/widget/<key>): that one document must be allowed inside
+        // the customer websites listed for it, so it sets its own, stricter policy in src/server/widget-frame.ts.
+        source: '/((?!widget/).*)',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

@@ -14,7 +14,7 @@ export function NewConversation({ agents }: { agents: Array<{ id: string; name: 
     <Card>
       <CardHeader
         title="Start a live conversation"
-        description="You play the customer. This is the internal channel — a public website widget is not built yet."
+        description="You play the customer. This is the internal channel, for trying an employee out. For real visitors, switch on Website chat in the employee's settings."
         action={
           <label>
             <span className="sr-only">AI employee</span>

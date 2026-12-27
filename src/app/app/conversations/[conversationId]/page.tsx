@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { ConversationControls } from '@/components/conversation-controls';
 import { MessageBubble } from '@/components/messages';
 import { Badge, Card, Notice, StatusBadge } from '@/components/ui';
@@ -26,11 +27,18 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">{conversation.title}</h1>
         {conversation.channel === 'sandbox' && <Badge>Sandbox</Badge>}
+        {conversation.channel === 'widget' && <Badge tone="brand">Website</Badge>}
         <StatusBadge status={conversation.status} />
       </div>
       <p className="mb-4 text-sm text-muted">
         With <Link href={`/app/employees/${conversation.agentId}`} className="font-medium text-ink hover:text-brand">{conversation.agentName}</Link> · started {formatDateTime(conversation.createdAt, session.timezone)}
       </p>
+      {conversation.channel === 'widget' && (
+        <p className="mb-4 text-sm text-muted">
+          Started by an anonymous visitor on your website. {conversation.status === 'closed' ? '' : 'New messages appear here on their own.'}
+        </p>
+      )}
+      {conversation.channel === 'widget' && conversation.status !== 'closed' && <AutoRefresh />}
       {conversation.status === 'human' && (
         <Notice tone="warn" title="A team member has this conversation" className="mb-4">The AI employee is paused here until it is returned.</Notice>
       )}

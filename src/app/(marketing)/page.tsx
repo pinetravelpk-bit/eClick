@@ -16,8 +16,8 @@ const principles = [
   { title: 'Says what it did — only after it did it', text: 'An action is reported as done only once the record has been written and read back. Failures are shown as failures.' },
 ];
 
-const working = ['Organizations, team roles and invitations', 'Employee builder with versions and rollback', 'Knowledge base with cited answers', 'Sandbox and live chat inside the dashboard', 'Leads, appointment requests, approvals', 'Simple workflows and usage limits'];
-const planned = ['Website chat widget', 'WhatsApp, voice and email channels', 'Calendar sync and live availability', 'PDF, spreadsheet and website import', 'Payments and invoicing', 'Platform administration'];
+const working = ['Organizations, team roles and invitations', 'Employee builder with versions and rollback', 'Knowledge base with cited answers', 'Sandbox and live chat inside the dashboard', 'Chat widget for your own website', 'Leads, appointment requests, approvals', 'Simple workflows and usage limits'];
+const planned = ['WhatsApp, voice and email channels', 'Calendar sync and live availability', 'PDF, spreadsheet and website import', 'Payments and invoicing', 'Platform administration'];
 
 export default function HomePage() {
   return (

@@ -17,7 +17,8 @@ import { ApiError } from '../../errors';
 import { rateLimit } from '../../ratelimit';
 import { TEMPLATES } from '../../templates';
 import { TOOLS } from '../../tools/registry';
-import { created, route } from '../router';
+import { getWidgetSettings, MAX_WIDGET_ORIGINS, updateWidgetSettings, widgetConfig, widgetConversation, widgetSend } from '../../widget';
+import { created, publicRoute, route } from '../router';
 
 route('GET', '/templates', { permission: 'agents:read' }, () => TEMPLATES);
 
@@ -67,6 +68,58 @@ route('GET', '/agents/:agentId/versions', { permission: 'agents:read' }, ({ sess
 route('POST', '/agents/:agentId/rollback', { permission: 'agents:write', body: z.object({ versionId: z.string().uuid() }) }, ({ session, params, body }) =>
   rollbackAgent(session.orgId, session.userId, params.agentId, body.versionId),
 );
+
+// ── Website chat widget ─────────────────────────────────────────────────────
+
+route('GET', '/agents/:agentId/widget', { permission: 'agents:read' }, ({ session, params }) => getWidgetSettings(session.orgId, params.agentId));
+
+route(
+  'PATCH',
+  '/agents/:agentId/widget',
+  {
+    permission: 'agents:write',
+    body: z.object({
+      enabled: z.boolean().optional(),
+      origins: z.array(z.string().trim().min(1).max(200)).max(MAX_WIDGET_ORIGINS, `List at most ${MAX_WIDGET_ORIGINS} websites`).optional(),
+      greeting: z.string().trim().max(300, 'Keep the greeting under 300 characters').optional(),
+      rotateKey: z.boolean().optional(),
+    }),
+  },
+  ({ session, params, body }) => updateWidgetSettings(session.orgId, session.userId, params.agentId, body),
+);
+
+/**
+ * Public widget endpoints. No sign-in: the caller is an anonymous website visitor. A session cookie, if
+ * one happens to be sent, is ignored. The chat itself runs inside a frame served by this app, so these are
+ * same-origin calls; only the availability check below is readable from the embedding site.
+ */
+publicRoute('GET', '/widget/:key/config', {}, async ({ req, params, ip }) => {
+  rateLimit(`widget:config:${ip}`, 60);
+  const { origins, ...publicConfig } = await widgetConfig(params.key);
+  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Origin' });
+  const origin = req.headers.get('origin');
+  // Let a listed site read the answer, so its loader knows whether to show the chat button at all.
+  if (origin && origins.includes(origin)) headers.set('Access-Control-Allow-Origin', origin);
+  return new Response(JSON.stringify({ data: publicConfig }), { status: 200, headers });
+});
+
+publicRoute(
+  'POST',
+  '/widget/:key/messages',
+  {
+    body: z.object({
+      message: z.string().trim().min(1, 'Type a message').max(1000, 'Keep your message under 1,000 characters'),
+      conversationId: z.string().uuid().optional(),
+      visitorToken: z.string().min(20).max(64).optional(),
+    }),
+  },
+  ({ params, body, ip }) => widgetSend(params.key, body, ip),
+);
+
+publicRoute('GET', '/widget/:key/conversations/:conversationId', {}, ({ req, params, ip }) => {
+  rateLimit(`widget:read:${ip}`, 60);
+  return widgetConversation(params.key, params.conversationId, req.headers.get('x-visitor-token') ?? undefined);
+});
 
 // ── Chat ────────────────────────────────────────────────────────────────────
 

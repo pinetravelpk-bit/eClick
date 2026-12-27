@@ -93,6 +93,22 @@ export const invitations = pgTable(
   (t) => [index('invitations_org_idx').on(t.orgId)],
 );
 
+/** One-time password reset links. Only the hash of the token is stored. */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
 // ── Agents ──────────────────────────────────────────────────────────────────
 
 export const agents = pgTable(
@@ -109,6 +125,14 @@ export const agents = pgTable(
     /** Configuration pinned at activation (used by live conversations). */
     publishedVersionId: uuid('published_version_id'),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * Website chat widget. The key is a public identifier (it appears in the embed snippet), not a secret:
+     * what protects the channel is the list of sites allowed to embed it, rate limits and public-only knowledge.
+     */
+    widgetEnabled: boolean('widget_enabled').notNull().default(false),
+    widgetKey: text('widget_key').unique(),
+    widgetOrigins: jsonb('widget_origins').$type<string[]>().notNull().default([]),
+    widgetGreeting: text('widget_greeting').notNull().default(''),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -239,9 +263,11 @@ export const conversations = pgTable(
     orgId: orgId(),
     agentId: uuid('agent_id').notNull(),
     agentVersionId: uuid('agent_version_id').notNull(),
-    channel: text('channel').notNull(), // sandbox | internal
+    channel: text('channel').notNull(), // sandbox | internal | widget
     title: text('title').notNull(),
     status: text('status').notNull().default('open'), // open | human | closed
+    /** Widget conversations only: hash of the random token held by the visitor's browser. */
+    visitorTokenHash: text('visitor_token_hash'),
     assignedTo: uuid('assigned_to').references(() => users.id, { onDelete: 'set null' }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),

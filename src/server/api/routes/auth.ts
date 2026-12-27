@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { ROLES, type Role } from '../../auth/rbac';
+import { changePassword, confirmPasswordReset, createMemberResetLink, describeReset, requestPasswordReset } from '../../auth/reset';
 import { destroySession, sessionCookie } from '../../auth/session';
 import { config } from '../../config';
 import { listAudit } from '../../audit';
 import { integrationCatalogue } from '../../integrations';
+import { countLiveWidgets } from '../../widget';
+import { mailTransport } from '../../mail';
 import {
   acceptInvitation,
   changeMemberRole,
@@ -52,6 +55,30 @@ publicRoute('POST', '/auth/login', { body: z.object({ email, password: z.string(
   return { ok: true };
 });
 
+publicRoute('POST', '/auth/password-reset/request', { body: z.object({ email }) }, async ({ body, ip }) => {
+  rateLimit(`reset:${ip}`, 5);
+  // Per address as well, so one person cannot be flooded with reset emails from many places.
+  rateLimit(`reset-to:${body.email}`, 3, 60 * 60_000);
+  return requestPasswordReset(body.email);
+});
+
+publicRoute('GET', '/auth/password-reset/lookup/:token', {}, async ({ params, ip }) => {
+  rateLimit(`reset:${ip}`, 20);
+  return describeReset(params.token);
+});
+
+publicRoute('POST', '/auth/password-reset/confirm/:token', { body: z.object({ password }) }, async ({ params, body, ip }) => {
+  rateLimit(`auth:${ip}`, 10);
+  await confirmPasswordReset(params.token, body.password);
+  return { ok: true };
+});
+
+route('POST', '/me/password', { permission: null, body: z.object({ currentPassword: z.string().min(1).max(128), newPassword: password }) }, async ({ session, body, ip }) => {
+  rateLimit(`auth:${ip}`, 10);
+  await changePassword(session, body);
+  return { ok: true };
+});
+
 publicRoute('POST', '/auth/logout', {}, async ({ token, setCookie }) => {
   await destroySession(token);
   setCookie(sessionCookie(null));
@@ -80,6 +107,7 @@ route('GET', '/me', { permission: null }, async ({ session }) => ({
   role: session.role,
   organizations: await listMyOrganizations(session.userId),
   aiProvider: config.aiProvider,
+  email: mailTransport(),
 }));
 
 route('POST', '/organizations/switch', { permission: null, body: z.object({ orgId: z.string().uuid() }) }, async ({ session, body }) => {
@@ -122,6 +150,11 @@ route('DELETE', '/members/:userId', { permission: 'members:manage' }, async ({ s
   return { ok: true };
 });
 
+route('POST', '/members/:userId/reset-link', { permission: 'members:manage' }, async ({ session, params, ip }) => {
+  rateLimit(`reset-link:${ip}`, 10);
+  return created(await createMemberResetLink(session, params.userId));
+});
+
 route('GET', '/invitations', { permission: 'members:manage' }, ({ session }) => listInvitations(session.orgId));
 
 route('POST', '/invitations', { permission: 'members:manage', body: z.object({ email, role }) }, async ({ session, body }) =>
@@ -151,4 +184,4 @@ route('PATCH', '/billing/plan', { permission: 'billing:manage', body: z.object({
 
 route('GET', '/audit', { permission: 'audit:read' }, ({ session }) => listAudit(session.orgId, 200));
 
-route('GET', '/integrations', { permission: 'org:read' }, () => integrationCatalogue());
+route('GET', '/integrations', { permission: 'org:read' }, async ({ session }) => integrationCatalogue(await countLiveWidgets(session.orgId)));

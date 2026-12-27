@@ -57,6 +57,11 @@ export function AuthForm(props: Props) {
         {props.mode === 'login' ? 'Sign in' : props.mode === 'register' ? 'Create workspace' : `Join ${props.organization}`}
       </Button>
       {props.mode === 'login' && (
+        <p className="text-center text-sm">
+          <Link href="/forgot-password" className="font-medium text-brand hover:underline">Forgot your password?</Link>
+        </p>
+      )}
+      {props.mode === 'login' && (
         <p className="text-center text-sm text-muted">
           New here? <Link href="/register" className="font-medium text-brand hover:underline">Create a workspace</Link>
         </p>

@@ -11,11 +11,13 @@ type Member = { userId: string; name: string; email: string; role: string; joine
 type Invitation = { id: string; email: string; role: string; expiresAt: string | Date };
 type RoleInfo = { id: string; label: string; description: string };
 
-export function TeamManager({ members, invitations, roles, me, myRole, canManage }: { members: Member[]; invitations: Invitation[]; roles: RoleInfo[]; me: string; myRole: string; canManage: boolean }) {
+type SharedLink = { kind: 'invitation' | 'reset'; who: string; link: string; emailed: boolean };
+
+export function TeamManager({ members, invitations, roles, me, myRole, canManage, emailEnabled }: { members: Member[]; invitations: Invitation[]; roles: RoleInfo[]; me: string; myRole: string; canManage: boolean; emailEnabled: boolean }) {
   const router = useRouter();
   const { run, error, isPending } = useAction();
   const [invite, setInvite] = useState({ email: '', role: 'operator' });
-  const [link, setLink] = useState<{ email: string; link: string } | null>(null);
+  const [link, setLink] = useState<SharedLink | null>(null);
   const [copied, setCopied] = useState(false);
   // Only an owner may grant or touch the owner role; the server enforces the same rule.
   const assignable = roles.filter((role) => role.id !== 'owner' || myRole === 'owner');
@@ -23,9 +25,9 @@ export function TeamManager({ members, invitations, roles, me, myRole, canManage
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    const created = await run('invite', () => api<{ email: string; link: string }>('POST', '/invitations', invite));
+    const created = await run('invite', () => api<{ email: string; link: string; emailed: boolean }>('POST', '/invitations', invite));
     if (created) {
-      setLink(created);
+      setLink({ kind: 'invitation', who: created.email, link: created.link, emailed: created.emailed });
       setCopied(false);
       setInvite({ email: '', role: 'operator' });
       router.refresh();
@@ -35,6 +37,16 @@ export function TeamManager({ members, invitations, roles, me, myRole, canManage
   async function act(key: string, action: () => Promise<unknown>) {
     await run(key, action);
     router.refresh();
+  }
+
+  async function resetLink(member: Member) {
+    const ok = window.confirm(`Create a password reset link for ${member.name}? Whoever opens the link can set a new password for this account, so give it only to ${member.name}. It works once, for 60 minutes.`);
+    if (!ok) return;
+    const created = await run(`reset-${member.userId}`, () => api<{ link: string }>('POST', `/members/${member.userId}/reset-link`));
+    if (created) {
+      setLink({ kind: 'reset', who: member.name, link: created.link, emailed: false });
+      setCopied(false);
+    }
   }
 
   async function copy() {
@@ -50,6 +62,27 @@ export function TeamManager({ members, invitations, roles, me, myRole, canManage
   return (
     <div className="space-y-5">
       {error && <Notice tone="danger" title={error} />}
+
+      {link && (
+        <Notice tone="ok" title={link.kind === 'invitation' ? `Invitation link for ${link.who}` : `Password reset link for ${link.who}`} className="scroll-mt-24">
+          <p data-link-note>
+            {link.kind === 'reset'
+              ? 'This link is shown only once and works for 60 minutes. Give it to them privately — anyone who has it can set a new password for this account.'
+              : link.emailed
+                ? 'The invitation was emailed to them. The link is also shown here once, in case the email does not arrive.'
+                : 'No email was sent. This link is shown only once: send it to them privately.'}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <label className="min-w-0 flex-1 basis-64">
+              <span className="sr-only">{link.kind === 'invitation' ? 'Invitation link' : 'Password reset link'}</span>
+              <Input readOnly value={link.link} onFocus={(event) => event.currentTarget.select()} className="font-mono text-xs" data-shared-link={link.kind} />
+            </label>
+            <Button variant="secondary" onClick={copy}>
+              {copied ? 'Copied' : 'Copy link'}
+            </Button>
+          </div>
+        </Notice>
+      )}
 
       <Card>
         <CardHeader title="Members" />
@@ -93,6 +126,11 @@ export function TeamManager({ members, invitations, roles, me, myRole, canManage
                   {canManage && (
                     <td className="text-right">
                       {!locked && (
+                        <Button variant="ghost" size="sm" busy={isPending(`reset-${member.userId}`)} onClick={() => resetLink(member)}>
+                          Reset password
+                        </Button>
+                      )}
+                      {!locked && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -113,7 +151,14 @@ export function TeamManager({ members, invitations, roles, me, myRole, canManage
 
       {canManage && (
         <Card>
-          <CardHeader title="Invite someone" description="Creates a one-time link that is valid for 7 days. No email is sent — email sending is not connected — so share the link yourself." />
+          <CardHeader
+            title="Invite someone"
+            description={
+              emailEnabled
+                ? 'Creates a one-time link that is valid for 7 days and emails it to them. The link is also shown here once.'
+                : 'Creates a one-time link that is valid for 7 days. No email is sent — email is not set up on this server — so share the link yourself.'
+            }
+          />
           <form onSubmit={send} className="grid gap-4 p-5 sm:grid-cols-[1fr_200px_auto] sm:items-end">
             <Field label="Email">
               <Input type="email" value={invite.email} onChange={(event) => setInvite({ ...invite, email: event.target.value })} required maxLength={150} autoComplete="off" placeholder="name@company.com" />
@@ -128,25 +173,9 @@ export function TeamManager({ members, invitations, roles, me, myRole, canManage
               </Select>
             </Field>
             <Button type="submit" busy={isPending('invite')} disabled={!invite.email.trim()}>
-              Create invitation link
+              {emailEnabled ? 'Send invitation' : 'Create invitation link'}
             </Button>
           </form>
-          {link && (
-            <div className="border-t border-line-soft p-5">
-              <Notice tone="ok" title={`Invitation link for ${link.email}`}>
-                <p>This link is shown only once. Send it to them privately.</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <label className="min-w-0 flex-1 basis-64">
-                    <span className="sr-only">Invitation link</span>
-                    <Input readOnly value={link.link} onFocus={(event) => event.currentTarget.select()} className="font-mono text-xs" />
-                  </label>
-                  <Button variant="secondary" onClick={copy}>
-                    {copied ? 'Copied' : 'Copy link'}
-                  </Button>
-                </div>
-              </Notice>
-            </div>
-          )}
           <div className="border-t border-line-soft">
             {invitations.length === 0 ? (
               <EmptyState title="No pending invitations" />

@@ -14,14 +14,16 @@ its own session cookie, and it loads no scripts, fonts or images from other site
 
 ## What you can do today
 
-1. Create an organization and sign in; invite team members with roles.
+1. Create an organization and sign in; invite team members with roles; recover or change a password.
 2. Pick one of 20 role templates (or a blank one) and edit its name, instructions and tone.
 3. Add approved knowledge (pasted text or a `.txt` / `.md` / `.csv` file).
 4. Choose which tools the employee may use and whether a person must approve each one.
 5. Test it in a sandbox that writes nothing, then activate, pause, archive or roll back.
 6. Chat with it inside the dashboard: answers quote your knowledge and name the source; if nothing
    matches, it says so and offers a person.
-7. See captured leads, appointment requests, the approvals queue, simple workflows, usage against
+7. Put the same employee on your own website as a chat button: visitors talk to it without signing
+   in, it answers only from knowledge marked Public, and a team member can take over in the same window.
+8. See captured leads, appointment requests, the approvals queue, simple workflows, usage against
    plan limits, and an audit log.
 
 ## Run it locally (no paid service needed)
@@ -81,8 +83,61 @@ All settings are in [.env.example](.env.example). None is a secret.
 | `OLLAMA_URL`, `OLLAMA_MODEL` | — | Local Ollama server and chat model |
 | `EMBEDDINGS_PROVIDER` | `offline` | `offline` or `ollama` |
 | `OLLAMA_EMBED_MODEL` | — | A 768-dimension embedding model, e.g. `nomic-embed-text` |
+| `SMTP_URL`, `MAIL_FROM` | — | Optional mail server for password reset links and invitations, e.g. `smtp://user:password@mail.example.com:587`. Both must be set. The URL holds a password: keep it out of version control |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `SITE_INDEXING_ENABLED` | `false` | Public pages ask search engines not to index them unless this is `true` |
+
+### Passwords and account email
+
+No email service is required. What happens depends on whether a mail server is configured:
+
+| Setup | "Forgot your password?" | Invitations |
+|---|---|---|
+| `SMTP_URL` and `MAIL_FROM` set | A one-time link is emailed | The link is emailed and also shown to the inviter |
+| Not set, development | Nothing is sent; the link is printed in the server log | Link shown to the inviter to share |
+| Not set, production | Nothing is sent and the page says so; an owner or admin creates a link on the Team page | Link shown to the inviter to share |
+
+Reset links work once, for 60 minutes; only a hash is stored; a new link cancels the older one;
+setting a new password signs the account out everywhere. The answer to a reset request is the same
+whether or not the address has an account. Signed-in people change their password under Settings
+(other sessions are ended). An owner or admin can create a reset link for a member — not for
+themselves, an admin not for an owner, and not for a person who also belongs to another
+organization. Whoever holds such a link can take over that account, so it is shown once and the
+action is written to the audit log.
+
+Email addresses are **not verified** at sign-up, and there is no second factor.
+
+### Website chat
+
+Each employee has a "Website chat" tab. It is off by default. Switch it on, list the websites that
+may show it (https only; up to 10), and paste the one-line snippet into those sites:
+
+```html
+<script src="https://YOUR-APP/widget.js" data-key="wk_…" async></script>
+```
+
+Optional: `data-color="#0f766e"` and `data-position="left"`.
+
+- The chat runs in a frame served by this app; the customer's page cannot read it and its styles do
+  not leak in either direction. Which sites may show it is enforced by the browser through the
+  frame's `frame-ancestors` policy — the key in the snippet only names the chat and is not a secret.
+  It can be replaced at any time, which stops old snippets.
+- Visitors get answers **only from knowledge marked Public**, even if the employee may use internal
+  sources in the dashboard.
+- Tools follow the employee's own settings: off unless switched on, and "needs approval" waits in
+  the Approvals queue. Visitors are anonymous, so approval is the sensible setting for anything that
+  writes a record.
+- Conversations appear in the inbox marked "Website". When a visitor asks for a person, or a team
+  member takes over, the AI stops and the team's replies appear in the visitor's window (checked
+  every 6 seconds; answers are not streamed word by word).
+- Every visitor message counts towards the monthly limit. Limits per visitor address and per chat
+  are applied (20 messages a minute per address, 120 a minute per chat, 5 new conversations a minute
+  per address). These are kept in memory per process — see Security notes.
+- The chat disappears from the website while the employee is paused or archived, or when the
+  organization's monthly limit is used up.
+- Not built: file or image upload, visitor name/email form before the chat, opening hours, typing
+  indicators, sound or browser notifications for the team, languages other than English in the
+  interface.
 
 ### The two AI modes — read this before judging answer quality
 
@@ -121,6 +176,16 @@ Browser run of the whole journey against a running app, with screenshots:
 BASE_URL=http://localhost:3000 npm run test:e2e
 ```
 
+```bash
+BASE_URL=http://localhost:3000 npm run test:e2e:widget
+```
+
+The second one covers website chat and passwords. It starts two small stand-in "customer websites"
+on local ports 3201 and 3202. To check emailed links as well, start the app with
+`SMTP_URL=smtp://127.0.0.1:3225` and a `MAIL_FROM`, and run the test with `SMTP_PORT=3225`: the test
+then runs its own local mail catcher on that port. Nothing leaves the machine. Both runs sign in
+several times, so leave a minute between them (sign-in is rate limited).
+
 This needs Playwright and a Chromium build, which are **not** dependencies of this project
 (`npm i -D playwright && npx playwright install chromium` — free and open source).
 
@@ -130,8 +195,10 @@ This needs Playwright and a Chromium build, which are **not** dependencies of th
 |---|---|
 | `tsc --noEmit` | clean |
 | `next build` | succeeds |
-| `vitest run` | 55 tests in 7 files, all pass (including the Redis worker test) |
+| `vitest run` | 78 tests in 9 files, all pass (including the Redis worker test) |
 | Browser journey (`tests/e2e/slice.mjs`, production build, offline mode) | 14 of 14 steps pass; no console errors or 5xx responses; 13 pages checked for sideways scrolling at phone width |
+| Website chat and passwords (`tests/e2e/widget-account.mjs`, production build), without a mail server | 15 of 15 steps pass; no unexpected console errors or 5xx responses |
+| The same, with a local mail catcher (`SMTP_URL` set) | 15 of 15 steps pass; the reset link arrives by email and works |
 
 The browser run found two phone-layout faults (the Leads and Usage pages scrolled sideways) which
 were fixed before the final run. Screenshots from the final run are in
@@ -141,13 +208,35 @@ What the automated tests cover: the full sign-up-to-usage journey; cross-tenant 
 resource type; each role's permissions; invitations; same-origin checks; sign-in rate limiting;
 approve-twice, reject and retry races; overlapping appointment requests; idempotency keys; contact
 de-duplication; workflow run-once guarantees; sandbox isolation; handover; pause and rollback;
-instruction-like passages in knowledge; monthly budget; streaming.
+instruction-like passages in knowledge; monthly budget; streaming; password reset (single use,
+expiry, two people using one link at once, unknown addresses, request limits, production without a
+mail server, delivery through a local SMTP server); change password; who may create a reset link for
+whom; website chat settings and roles; allowed-website rules; the frame's security headers; public
+knowledge only; visitor tokens; lead approval, handover, team reply and restart from the website;
+the chat going away on pause or at the monthly limit; website chat rate limits.
+
+The second browser run uses two stand-in customer websites: one listed, one not. It checks that the
+listed one shows the chat and the other shows nothing and cannot frame it, that the host page's
+styles do not change the chat button, that text typed by a visitor is displayed as text, that a
+lead waits for approval, that a team reply reaches the visitor, that the conversation survives a
+reload, the phone layout, and the three password journeys.
+
+Faults this run found, fixed before the final run: a wrong current password in Settings answered
+with "not signed in" and sent the person to the sign-in page (it now reports the mistake in place);
+the newest chat message could be hidden behind the "a team member will reply" line.
 
 ### What was not verified
 
 - **Docker**: `Dockerfile` and the `app` profile of `docker-compose.yml` were written but never
   built or run (no Docker daemon was available). The `db` and `redis` services use stock images.
 - **A real Ollama model**: never run (see above).
+- **A real mail provider**: email was only sent to a mail catcher on the same machine. Delivery
+  through an actual provider (authentication, TLS, spam filtering, sender-domain records) is untested.
+- **Website chat on a real site**: tested on two local stand-in pages over plain http on
+  `127.0.0.1`. Not tested on a real https website, behind a CDN, inside site builders (WordPress,
+  Wix, Shopify), on a site with its own strict Content-Security-Policy (such a site must allow this
+  app's address for scripts and frames), or in Safari/Firefox, whose third-party storage rules may
+  make a conversation start afresh on each page load.
 - **Accessibility**: built with labels, roles, focus states and keyboard-usable controls, but no
   screen-reader or automated accessibility audit was run.
 - **Browsers**: only Chromium, at one desktop and one phone size.
@@ -197,9 +286,21 @@ worker           background worker entry point
 - An action is reported as done only after the record is written and read back.
 - **Before putting this on the internet**: serve it over HTTPS with `COOKIE_SECURE=true`; put it
   behind a reverse proxy that sets `X-Forwarded-For` itself (the rate limiter trusts that header);
-  note that the rate limiter is in memory, per process, and resets on restart; add password reset
-  and email verification (neither exists); change the database password; do not expose PostgreSQL
-  or Redis ports.
+  note that the rate limiter is in memory, per process, and resets on restart; add email
+  verification (it does not exist — anyone can register with an address they do not own); change
+  the database password; do not expose PostgreSQL or Redis ports.
+- **Website chat is a public, unauthenticated entry point.** Anyone who can load a listed website
+  can send messages, and anyone can call the chat's address directly with the public key — the
+  website list stops other sites *showing* the chat in a browser, it does not stop scripted
+  requests. Protection against abuse is the rate limits above (in memory, per process, keyed on the
+  address the reverse proxy reports), the 1,000-character message limit, the monthly plan limit, and
+  public-only knowledge. There is no CAPTCHA or bot detection. A determined sender can use up an
+  organization's monthly replies; put a rate-limiting proxy or WAF in front before real traffic.
+- Visitor messages are untrusted text like any other customer message: shown as text only, never
+  as markup, in the widget and in the dashboard. The chat frame runs under a strict policy
+  (`default-src 'none'`, scripts only with a per-response nonce).
+- A reset link, whether emailed or created by an owner or admin, lets its holder set the password.
+  `SMTP_URL` contains the mail password; treat the environment file as a secret.
 - No provider secrets are stored today because no provider needs one. Adding a paid provider
   requires encrypted secret storage first.
 - Not for regulated or sensitive data (health, HR decisions, payments) without a separate privacy
@@ -216,7 +317,7 @@ Development and local use cost nothing beyond your own computer: every component
 | A GPU server, or enough CPU/RAM, for Ollama | Generative answers | Monthly; the largest likely cost. A small VPS will be slow or unusable for real-time chat |
 | A commercial model API instead of Ollama | If you choose one (no adapter is built) | Per token |
 | Domain, TLS (free via Let's Encrypt), backups, monitoring | Hosted use | Small monthly |
-| Email provider | Invitations, password reset, follow-ups (not built) | Free tier, then per message |
+| Email provider (any SMTP service) | Only if you want reset links and invitations emailed — optional, off by default. Follow-up emails to customers are not built | Free tier at most providers, then per message |
 | WhatsApp Business, telephony/voice | Those channels (not built) | Per conversation / per minute, plus provider fees |
 | Payment processor | Charging customers (not built) | Per transaction |
 

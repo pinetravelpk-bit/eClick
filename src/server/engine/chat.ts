@@ -1,7 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { resolveChatConfig, type ToolId } from '../agents';
 import { audit } from '../audit';
-import type { Session } from '../auth/session';
 import { addMessage, getConversation, listMessages, type ActionOutcome, type Citation } from '../conversations';
 import { getDb, schema } from '../db/client';
 import { conflict } from '../errors';
@@ -12,12 +11,20 @@ import { assertWithinBudget, recordUsage } from '../usage';
 import { proposeTools, looksLikeQuestion } from './intent';
 import { getChatProvider } from './providers';
 
+/** Who a turn runs for. A signed-in member's session fits; a website visitor has no user. */
+export type ChatContext = { orgId: string; plan: string; timezone: string; userId: string | null };
+
 export type ChatRequest = {
   agentId: string;
   message: string;
   conversationId?: string;
   /** sandbox: latest saved config, nothing is written besides the transcript. live: published config, tools run. */
   mode: 'sandbox' | 'live';
+  /**
+   * Set for the website widget (live mode only). The visitor is anonymous, so answers may only use
+   * knowledge marked public, and the conversation is tied to a token held by the visitor's browser.
+   */
+  widget?: { visitorTokenHash: string };
 };
 
 export type ChatEvent =
@@ -41,11 +48,12 @@ export type ChatResult = {
  *   answer → proposed operations → validation + permission + approval rule → execute & verify →
  *   reply that states only what actually happened → audit + usage.
  */
-export async function runChat(session: Session, request: ChatRequest, emit: (event: ChatEvent) => void = () => {}): Promise<ChatResult> {
+export async function runChat(session: ChatContext, request: ChatRequest, emit: (event: ChatEvent) => void = () => {}): Promise<ChatResult> {
   const { orgId } = session;
+  if (request.widget && request.mode !== 'live') throw conflict('The website widget only runs live conversations.');
   const { agent, config, versionId } = await resolveChatConfig(orgId, request.agentId, request.mode);
   await assertWithinBudget(orgId, session.plan);
-  const channel = request.mode === 'sandbox' ? 'sandbox' : 'internal';
+  const channel = request.mode === 'sandbox' ? 'sandbox' : request.widget ? 'widget' : 'internal';
 
   let conversationId = request.conversationId;
   if (conversationId) {
@@ -56,7 +64,15 @@ export async function runChat(session: Session, request: ChatRequest, emit: (eve
   } else {
     const [conversation] = await getDb()
       .insert(schema.conversations)
-      .values({ orgId, agentId: agent.id, agentVersionId: versionId, channel, title: request.message.slice(0, 80), createdBy: session.userId })
+      .values({
+        orgId,
+        agentId: agent.id,
+        agentVersionId: versionId,
+        channel,
+        title: request.message.slice(0, 80),
+        createdBy: session.userId,
+        visitorTokenHash: request.widget?.visitorTokenHash ?? null,
+      })
       .returning();
     conversationId = conversation.id;
   }
@@ -72,6 +88,8 @@ export async function runChat(session: Session, request: ChatRequest, emit: (eve
   // Retrieval is limited to this organization and, if configured, to the sources this employee may use.
   const sources = await retrieve(orgId, request.message, {
     sourceIds: config.knowledgeScope.mode === 'selected' ? config.knowledgeScope.sourceIds : null,
+    // An anonymous website visitor is never answered from internal-only knowledge.
+    publicOnly: Boolean(request.widget),
   });
   const { proposals, missing } = proposeTools(request.message, config.tools, session.timezone);
 
@@ -126,7 +144,7 @@ export async function runChat(session: Session, request: ChatRequest, emit: (eve
 }
 
 async function handleProposal(
-  session: Session,
+  session: ChatContext,
   params: { proposal: ToolProposal; agentId: string; conversationId: string; sandbox: boolean; approval: 'auto' | 'required' },
 ): Promise<ActionOutcome> {
   const { proposal, agentId, conversationId, sandbox, approval } = params;

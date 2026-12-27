@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { NewConversation } from '@/components/new-conversation';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatusBadge } from '@/components/ui';
 import { requireSession } from '@/lib/page-session';
@@ -17,13 +18,15 @@ export default async function ConversationsPage() {
   return (
     <>
       <PageHeader eyebrow="Inbox" title="Conversations" description="Every conversation with its sources and actions. Take one over to pause the AI and reply yourself." />
+      {/* Website visitors start conversations at any time: keep the list current. */}
+      <AutoRefresh seconds={10} />
       <div className="space-y-5">
         {canWrite && active.length > 0 && <NewConversation agents={active.map(({ id, name }) => ({ id, name }))} />}
         <Card>
           <CardHeader title="History" description={conversations.length ? plural(conversations.length, 'conversation') : undefined} />
           {conversations.length === 0 ? (
             <EmptyState title="No conversations yet">
-              {active.length === 0 ? 'Activate an AI employee first, then start a conversation here or test it in the builder.' : 'Start a conversation above to see it here.'}
+              {active.length === 0 ? 'Activate an AI employee first, then start a conversation here or test it in the builder.' : 'Start a conversation above to see it here. Conversations from your website chat appear here too.'}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-line-soft">
@@ -37,6 +40,7 @@ export default async function ConversationsPage() {
                       </p>
                     </div>
                     {conversation.channel === 'sandbox' && <Badge>Sandbox</Badge>}
+                    {conversation.channel === 'widget' && <Badge tone="brand">Website</Badge>}
                     <StatusBadge status={conversation.status} />
                   </Link>
                 </li>

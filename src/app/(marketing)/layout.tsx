@@ -53,7 +53,7 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
           </nav>
           <div className="text-sm">
             <p className="eyebrow mb-3">Status</p>
-            <p className="text-muted">Early build. Chats run inside the dashboard; website widget, WhatsApp, voice, email and payments are not connected yet.</p>
+            <p className="text-muted">Early build. Chats run in the dashboard and in a widget on your own website; WhatsApp, voice, email to customers and payments are not connected yet.</p>
           </div>
         </div>
       </footer>

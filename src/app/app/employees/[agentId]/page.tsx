@@ -6,6 +6,7 @@ import { can } from '@/server/auth/rbac';
 import { ApiError } from '@/server/errors';
 import { listSources } from '@/server/knowledge';
 import { TOOLS } from '@/server/tools/registry';
+import { getWidgetSettings } from '@/server/widget';
 
 export const metadata = { title: 'AI employee' };
 
@@ -18,7 +19,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ agent
     throw error;
   });
   if (agent.status === 'archived') notFound();
-  const [versions, sources] = await Promise.all([listVersions(session.orgId, agentId), listSources(session.orgId)]);
+  const [versions, sources, widget] = await Promise.all([listVersions(session.orgId, agentId), listSources(session.orgId), getWidgetSettings(session.orgId, agentId)]);
 
   return (
     <EmployeeBuilder
@@ -35,6 +36,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ agent
       sources={sources.map(({ id, title, status, visibility }) => ({ id, title, status, visibility }))}
       versions={versions}
       tools={Object.values(TOOLS).map(({ id, title, description }) => ({ id, title, description }))}
+      widget={widget}
       canEdit={can(session.role, 'agents:write')}
       canChat={can(session.role, 'conversations:write')}
     />

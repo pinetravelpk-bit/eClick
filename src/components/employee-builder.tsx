@@ -8,6 +8,7 @@ import { formatDateTime } from '@/lib/format';
 import { useAction } from '@/lib/use-action';
 import type { AgentConfig, ToolId } from '@/server/agents';
 import { ChatPanel } from './chat-panel';
+import { WidgetSettings, type WidgetSettingsData } from './widget-settings';
 import { Avatar, Badge, Button, Card, CardHeader, cx, Field, Input, Notice, Select, StatusBadge, Textarea, Toggle } from './ui';
 
 type Agent = {
@@ -28,13 +29,14 @@ const TABS = [
   { id: 'setup', label: 'Role & instructions' },
   { id: 'access', label: 'Knowledge & tools' },
   { id: 'test', label: 'Test' },
+  { id: 'widget', label: 'Website chat' },
   { id: 'versions', label: 'Versions' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
 const DEPARTMENTS = ['Operations', 'Sales', 'Support', 'HR', 'Marketing', 'Hospitality', 'IT', 'Finance'];
 
-export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canChat }: { agent: Agent; sources: Source[]; versions: Version[]; tools: Tool[]; canEdit: boolean; canChat: boolean }) {
+export function EmployeeBuilder({ agent, sources, versions, tools, widget, canEdit, canChat }: { agent: Agent; sources: Source[]; versions: Version[]; tools: Tool[]; widget: WidgetSettingsData; canEdit: boolean; canChat: boolean }) {
   const router = useRouter();
   const { run, error, isPending, pending } = useAction();
   const [tab, setTab] = useState<TabId>('setup');
@@ -287,6 +289,9 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
             )}
           </Card>
         )}
+
+        {/* Keyed by status: activating or pausing the employee changes whether the chat is live. */}
+        {tab === 'widget' && <WidgetSettings key={`${agent.status}-${agent.publishedVersion}`} agentId={agent.id} initial={widget} canEdit={canEdit} />}
 
         {tab === 'versions' && (
           <Card>

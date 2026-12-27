@@ -1,10 +1,12 @@
 import { OrgSettings } from '@/components/org-settings';
+import { ChangePasswordForm } from '@/components/password-reset';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, Table } from '@/components/ui';
 import { requireSession } from '@/lib/page-session';
 import { formatDateTime, titleCase } from '@/lib/format';
 import { listAudit } from '@/server/audit';
 import { can } from '@/server/auth/rbac';
 import { integrationCatalogue } from '@/server/integrations';
+import { countLiveWidgets } from '@/server/widget';
 
 export const metadata = { title: 'Settings' };
 
@@ -13,7 +15,7 @@ const STATUS = { active: { label: 'Active', tone: 'ok' }, available: { label: 'A
 export default async function SettingsPage() {
   const session = await requireSession('org:read');
   const canAudit = can(session.role, 'audit:read');
-  const [integrations, audit] = [integrationCatalogue(), canAudit ? await listAudit(session.orgId, 100) : []];
+  const [integrations, audit] = [integrationCatalogue(await countLiveWidgets(session.orgId)), canAudit ? await listAudit(session.orgId, 100) : []];
   const zones = Intl.supportedValuesOf('timeZone');
   const timezones = zones.includes(session.timezone) ? zones : [session.timezone, ...zones];
 
@@ -24,6 +26,13 @@ export default async function SettingsPage() {
         <Card>
           <CardHeader title="Organization" description={can(session.role, 'org:manage') ? undefined : 'Only an owner or admin can change these.'} />
           <OrgSettings name={session.orgName} timezone={session.timezone} timezones={timezones} canManage={can(session.role, 'org:manage')} />
+        </Card>
+
+        <Card>
+          <CardHeader title="Your password" description={`For ${session.email}. Changing it signs you out on your other devices.`} />
+          <div className="p-5">
+            <ChangePasswordForm />
+          </div>
         </Card>
 
         <Card>

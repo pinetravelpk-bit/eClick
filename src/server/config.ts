@@ -33,4 +33,14 @@ export const config = {
   get rateLimitDisabled() {
     return process.env.RATE_LIMIT_DISABLED === 'true';
   },
+  get isProduction() {
+    return process.env.NODE_ENV === 'production';
+  },
+  /** SMTP connection URL, e.g. smtp://user:password@mail.example.com:587. Empty: no email is sent. */
+  get smtpUrl() {
+    return process.env.SMTP_URL ?? '';
+  },
+  get mailFrom() {
+    return process.env.MAIL_FROM ?? '';
+  },
 };

@@ -7,13 +7,13 @@ Status words used here:
 - **Adapter only** — code exists and is tested against a stand-in, never against the real service.
 - **Not built** — nothing in the codebase does this.
 
-Last updated 27 Dec 2026. Evidence: 55 automated tests and a 14-step browser run (see README).
+Last updated 27 Dec 2026. Evidence: 78 automated tests and two browser runs, 14 and 15 steps (see README).
 
 ## Vertical slice requested in the brief
 
 | Step | Status | Notes |
 |---|---|---|
-| Sign up, create tenant | Working | No email verification, no password reset |
+| Sign up, create tenant | Working | Password reset and change exist. No email verification |
 | Create / activate agent | Working | 20 templates + blank; immutable versions; activate, pause, archive, roll back |
 | Ingest knowledge | Working | Pasted text and `.txt`/`.md`/`.csv` up to 200,000 characters. No PDF, Word or website import |
 | Test local chat | Working, **local simulation** by default | Offline mode quotes knowledge; it is not a generative model |
@@ -27,9 +27,11 @@ Last updated 27 Dec 2026. Evidence: 55 automated tests and a 14-step browser run
 
 | Area | Status | What exists | What is missing |
 |---|---|---|---|
-| Accounts & organizations | Working | Register, sign in/out, several organizations per user, switching | Password reset, email verification, MFA, SSO, account deletion |
+| Accounts & organizations | Working | Register, sign in/out, several organizations per user, switching | Email verification, MFA, SSO, account deletion |
+| Password recovery | Working | One-time 60-minute reset link (emailed if a mail server is set; otherwise created by an owner/admin, or read from the server log in development); change password in Settings; all sessions ended on reset | Email verification, password-strength rules beyond length, breach checks, notification email after a change |
+| Account email | Working when configured / off by default | Reset links and invitations over any SMTP server (`SMTP_URL`, `MAIL_FROM`); tested against a local mail catcher only | A real provider test, HTML templates, bounce handling, any email to customers |
 | Roles | Working | Owner, admin, operator, analyst, billing; enforced per route and page; last-owner protection | Custom roles, per-employee permissions |
-| Invitations | Working | One-time 7-day link, revocable | Email delivery — the link must be shared manually |
+| Invitations | Working | One-time 7-day link, revocable; emailed when a mail server is configured | Without a mail server the link must be shared manually |
 | Tenant isolation | Working | `org_id` scoping everywhere, composite foreign keys, cross-tenant requests return 404 | PostgreSQL row-level security as a second layer; external review |
 | Agent builder | Working | Name, department, description, instructions, language, tone, knowledge scope, tools and approval rules | Visual flow editor, per-channel settings, evaluation sets |
 | Templates ("marketplace") | Working | 20 role templates with duties and boundaries | Publishing, third-party templates, industry packs. Templates are job descriptions, not separately trained models |
@@ -38,7 +40,7 @@ Last updated 27 Dec 2026. Evidence: 55 automated tests and a 14-step browser run
 | AI answers | **Local simulation** (offline) / **Adapter only** (Ollama) | Offline extractive answers with citations; refusal when nothing matches; Ollama streaming adapter | Real-model testing and evaluation; commercial providers; multilingual quality checks |
 | Tools | Working | Capture lead, request appointment, hand over — validated input, idempotent, verified | Any tool that contacts the outside world |
 | Tool selection | Working (rule-based) | Email, phone, date/time and "talk to a person" patterns, English-centric | Model-driven tool use; Urdu/Arabic phrasing |
-| Conversations & handover | Working | Sandbox and internal live channel; streaming; takeover, operator reply, return to AI, close | Assignment, notifications, public channels |
+| Conversations & handover | Working | Sandbox, internal live channel and website chat; streaming in the dashboard; takeover, operator reply, return to AI, close; inbox refreshes itself | Assignment, notifications to the team, channels other than the website |
 | CRM | Working | Contacts, leads, stages, consent flag, de-duplication | Pipelines, owners, notes, import/export, external CRM sync |
 | Appointments | Working | Requests, overlap prevention across the organization, confirm/complete/cancel, timezone-aware | Staff calendars, opening hours, availability, reminders, Google/Outlook sync |
 | Approvals & tasks | Working | Queue with decision notes; atomic claim; retry of failures | Assignment, due dates, notifications |
@@ -50,8 +52,8 @@ Last updated 27 Dec 2026. Evidence: 55 automated tests and a 14-step browser run
 | Integrations page | Working | Honest status and cost note for each model/channel | The integrations themselves |
 | Public site | Working | Home, role pages, pricing; not indexed by search engines unless enabled | Legal pages, real pricing decisions, SEO work, case studies |
 | Dashboard UI | Working | Responsive (desktop and phone), loading/empty/error states | Accessibility audit, dark mode, localisation (English only) |
-| Website chat widget | Not built | — | Embeddable widget, public rate limits, public-only knowledge scope |
-| WhatsApp / voice / email / SMS | Not built | — | Provider accounts, consent rules, adapters |
+| Website chat widget | Working | One-line snippet per employee; allowed-website list enforced by the browser; replaceable public key; public knowledge only; tools under the employee's approval rules; handover with team replies in the same window; phone layout; colour and position options; rate limits; counts towards the monthly limit | Tested only on local stand-in sites in Chromium. No CAPTCHA/bot protection, streaming, file upload, pre-chat form, opening hours, team notifications, or interface languages other than English. Rate limits are in memory per process |
+| WhatsApp / voice / SMS / email to customers | Not built | — | Provider accounts, consent rules, adapters |
 | Calendar sync | Not built | — | — |
 | Payments | Not built | — | — |
 | Platform (super) admin | Not built | — | — |

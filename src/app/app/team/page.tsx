@@ -2,6 +2,7 @@ import { TeamManager } from '@/components/team-manager';
 import { PageHeader } from '@/components/ui';
 import { requireSession } from '@/lib/page-session';
 import { can, ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from '@/server/auth/rbac';
+import { mailTransport } from '@/server/mail';
 import { listInvitations, listMembers } from '@/server/orgs';
 
 export const metadata = { title: 'Team' };
@@ -20,6 +21,7 @@ export default async function TeamPage() {
         me={session.userId}
         myRole={session.role}
         canManage={canManage}
+        emailEnabled={mailTransport() === 'smtp'}
       />
     </>
   );
