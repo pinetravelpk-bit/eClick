@@ -53,4 +53,22 @@ export const config = {
   get mailFrom() {
     return process.env.MAIL_FROM ?? '';
   },
+  /** Key for encrypting stored secrets (authenticator secrets, an organization's channel credentials). */
+  get appSecret() {
+    const value = process.env.APP_SECRET ?? '';
+    return value.length >= 16 ? value : '';
+  },
+  /** Bearer token for GET /api/v1/metrics. Empty: the endpoint answers 404. */
+  get metricsToken() {
+    return process.env.METRICS_TOKEN ?? '';
+  },
+  /** Largest file accepted for knowledge import, in megabytes. */
+  get maxUploadMb() {
+    const value = Number(process.env.MAX_UPLOAD_MB);
+    return Number.isFinite(value) && value >= 1 && value <= 50 ? value : 10;
+  },
+  /** Test and development only: lets the page importer read addresses on this machine. Never set in production. */
+  get allowPrivateFetch() {
+    return process.env.ALLOW_PRIVATE_FETCH === 'true' && process.env.NODE_ENV !== 'production';
+  },
 };

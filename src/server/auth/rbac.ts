@@ -46,6 +46,11 @@ export const PERMISSIONS = {
   'usage:read': ['owner', 'admin', 'analyst', 'billing'],
   'billing:manage': ['owner', 'billing'],
   'audit:read': managers,
+  /** Download everything, delete the organization. */
+  'org:own': ['owner'],
+  'channels:manage': managers,
+  'messages:send': staff,
+  'analytics:read': ['owner', 'admin', 'analyst'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

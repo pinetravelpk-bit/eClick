@@ -238,12 +238,16 @@ describe('email delivery', () => {
       expect(invitation.status).toBe(201);
       expect(invitation.data.emailed).toBe(true);
 
-      expect(received).toHaveLength(1);
-      expect(received[0].from).toContain('no-reply@example.test');
-      expect(received[0].to).toContain(invitee);
+      // Two messages reach the mail server: the owner's "confirm your email" and the invitation.
+      await vi.waitFor(() => expect(received).toHaveLength(2));
+      const decode = (data: string) => data.replace(/=\r\n/g, '').replace(/=3D/g, '=');
+      const invite = received.find((message) => message.to.includes(invitee));
+      expect(invite).toBeTruthy();
+      expect(invite!.from).toContain('no-reply@example.test');
       // The body may be transfer-encoded with soft line breaks; undo them before looking for the link.
-      const body = received[0].data.replace(/=\r\n/g, '').replace(/=3D/g, '=');
-      expect(body).toContain(invitation.data.link);
+      expect(decode(invite!.data)).toContain(invitation.data.link);
+      const confirm = received.find((message) => message !== invite)!;
+      expect(decode(confirm.data)).toMatch(/\/verify-email\/[a-f0-9]{64}/);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

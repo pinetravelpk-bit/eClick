@@ -1,3 +1,5 @@
+import { AccountSecurity, DataControls } from '@/components/account-security';
+import { AvailabilitySettings } from '@/components/availability-settings';
 import { OrgSettings } from '@/components/org-settings';
 import { ChangePasswordForm } from '@/components/password-reset';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, Table } from '@/components/ui';
@@ -5,6 +7,7 @@ import { requireSession } from '@/lib/page-session';
 import { formatDateTime, titleCase } from '@/lib/format';
 import { listAudit } from '@/server/audit';
 import { can } from '@/server/auth/rbac';
+import { getAvailabilitySettings } from '@/server/availability';
 import { integrationCatalogue } from '@/server/integrations';
 import { countLiveWidgets } from '@/server/widget';
 
@@ -16,6 +19,7 @@ export default async function SettingsPage() {
   const session = await requireSession('org:read');
   const canAudit = can(session.role, 'audit:read');
   const [integrations, audit] = [integrationCatalogue(await countLiveWidgets(session.orgId)), canAudit ? await listAudit(session.orgId, 100) : []];
+  const availability = await getAvailabilitySettings(session.orgId);
   const zones = Intl.supportedValuesOf('timeZone');
   const timezones = zones.includes(session.timezone) ? zones : [session.timezone, ...zones];
 
@@ -29,10 +33,20 @@ export default async function SettingsPage() {
         </Card>
 
         <Card>
+          <CardHeader title="Opening hours and calendar" description="When appointments can be requested, and a link for your own calendar app." />
+          <AvailabilitySettings openingHours={availability.openingHours} slotMinutes={availability.slotMinutes} timezone={session.timezone} canManage={can(session.role, 'org:manage')} hasCalendarLink={availability.hasCalendarLink} />
+        </Card>
+
+        <Card>
           <CardHeader title="Your password" description={`For ${session.email}. Changing it signs you out on your other devices.`} />
           <div className="p-5">
             <ChangePasswordForm />
           </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Sign-in security" description="Confirm your email address and add a second step to sign-in." />
+          <AccountSecurity />
         </Card>
 
         <Card>
@@ -84,6 +98,11 @@ export default async function SettingsPage() {
             )}
           </Card>
         )}
+
+        <Card>
+          <CardHeader title="Your data" description="Take a copy of everything, or delete it." />
+          <DataControls orgName={session.orgName} isOwner={session.role === 'owner'} />
+        </Card>
       </div>
     </>
   );

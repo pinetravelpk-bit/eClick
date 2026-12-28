@@ -19,6 +19,7 @@ const summaryColumns = {
   id: knowledgeSources.id,
   title: knowledgeSources.title,
   kind: knowledgeSources.kind,
+  origin: knowledgeSources.origin,
   visibility: knowledgeSources.visibility,
   status: knowledgeSources.status,
   version: knowledgeSources.version,
@@ -51,7 +52,7 @@ const hash = (content: string) => createHash('sha256').update(content).digest('h
 export async function createSource(
   orgId: string,
   userId: string,
-  input: { title: string; content: string; kind: 'text' | 'file'; visibility: 'internal' | 'public' },
+  input: { title: string; content: string; kind: 'text' | 'file' | 'web'; visibility: 'internal' | 'public'; origin?: string },
 ) {
   const contentHash = hash(input.content);
   const [duplicate] = await getDb()
@@ -63,7 +64,7 @@ export async function createSource(
 
   const [source] = await getDb()
     .insert(knowledgeSources)
-    .values({ orgId, title: input.title, content: input.content, kind: input.kind, visibility: input.visibility, contentHash, createdBy: userId })
+    .values({ orgId, title: input.title, content: input.content, kind: input.kind, visibility: input.visibility, origin: (input.origin ?? '').slice(0, 500), contentHash, createdBy: userId })
     .returning();
   await audit(orgId, { type: 'user', userId }, 'knowledge.created', { type: 'knowledge_source', id: source.id, summary: source.title });
   await enqueue('knowledge.ingest', { orgId, sourceId: source.id }, `ingest:${source.id}:v${source.version}`);

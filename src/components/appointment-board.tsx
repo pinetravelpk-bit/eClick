@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api-client';
 import { formatDateTime, plural } from '@/lib/format';
 import { useAction } from '@/lib/use-action';
+import { FreeTimes } from './availability-settings';
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Notice, Select, StatusBadge, Textarea } from './ui';
 
 type Appointment = {
@@ -23,7 +24,9 @@ type Appointment = {
 
 const empty = { title: '', person: '', localStart: '', durationMinutes: 30, notes: '' };
 
-export function AppointmentBoard({ appointments, canWrite, timezone, minLocal }: { appointments: Appointment[]; canWrite: boolean; timezone: string; minLocal: string }) {
+type FreeDay = { date: string; weekday: string; open: boolean; slots: Array<{ startsAt: string; label: string }> };
+
+export function AppointmentBoard({ appointments, canWrite, timezone, minLocal, freeDays, slotMinutes, hasHours, canSetHours }: { appointments: Appointment[]; canWrite: boolean; timezone: string; minLocal: string; freeDays: FreeDay[]; slotMinutes: number; hasHours: boolean; canSetHours: boolean }) {
   const router = useRouter();
   const { run, error, isPending, pending } = useAction();
   const [form, setForm] = useState(empty);
@@ -84,13 +87,30 @@ export function AppointmentBoard({ appointments, canWrite, timezone, minLocal }:
     <div className="space-y-5">
       {error && <Notice tone="danger" title={error} />}
       <Notice tone="info" title="Requests, not confirmed bookings">
-        No external calendar is connected. A request holds its time so two people cannot ask for the same slot, and a team member confirms it. Times are shown in {timezone}.
+        A request holds its time so two people cannot ask for the same slot, and a team member confirms it. Times are shown in {timezone.replace(/_/g, ' ')}.{' '}
+        {hasHours ? (
+          'AI employees only take requests inside your opening hours.'
+        ) : canSetHours ? (
+          <>
+            No opening hours are set, so any time can be requested.{' '}
+            <Link href="/app/settings" className="font-medium underline">
+              Set opening hours
+            </Link>
+          </>
+        ) : (
+          'No opening hours are set, so any time can be requested.'
+        )}
       </Notice>
 
       {canWrite && (
         <Card>
           <CardHeader title="Add an appointment request" />
           <form onSubmit={add} className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            {hasHours && (
+              <div className="min-w-0 sm:col-span-2 lg:col-span-4">
+                <FreeTimes days={freeDays} slotMinutes={slotMinutes} picked={form.localStart} onPick={(localStart) => setForm({ ...form, localStart, durationMinutes: [15, 30, 45, 60, 90, 120].includes(slotMinutes) ? slotMinutes : form.durationMinutes })} />
+              </div>
+            )}
             <Field label="What is it for">
               <Input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required maxLength={150} placeholder="e.g. Site visit" />
             </Field>

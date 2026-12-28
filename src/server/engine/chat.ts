@@ -1,3 +1,4 @@
+import { reasonNotRequestable } from '../availability';
 import { and, eq } from 'drizzle-orm';
 import { resolveChatConfig, type ToolId } from '../agents';
 import { audit } from '../audit';
@@ -159,6 +160,13 @@ async function handleProposal(
   const parsed = parseToolInput(tool, proposal.input);
   if (!parsed.success) return { tool, outcome: 'failed', summary: `${title}: the details were incomplete` };
   const description = describeProposal(tool, parsed.data, session.timezone);
+
+  // An AI employee only takes appointment requests inside the opening hours the organization set.
+  if (tool === 'request_appointment') {
+    const wanted = parsed.data as { startsAt: string; durationMinutes: number };
+    const reason = await reasonNotRequestable(session.orgId, new Date(wanted.startsAt), wanted.durationMinutes);
+    if (reason) return { tool, outcome: 'failed', summary: `${title} failed: ${reason}` };
+  }
 
   // Sandbox runs never write records or trigger anything.
   if (sandbox) return { tool, outcome: 'simulated', summary: `Sandbox: would ${approval === 'required' ? 'ask a person to approve' : 'run'} — ${description}` };

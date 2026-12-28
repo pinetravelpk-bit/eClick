@@ -5,9 +5,13 @@ import { createLead, LEAD_STAGES, listLeads, updateLeadStage } from '../../crm';
 import { createSource, deleteSource, getSource, listSources, MAX_SOURCE_CHARS, reindexSource, retrieve, updateSource } from '../../knowledge';
 import { decideTask, listTasks } from '../../tasks';
 import { createWorkflow, deleteWorkflow, listRuns, listWorkflows, runWorkflowManually, setWorkflowEnabled, WORKFLOW_ACTIONS, WORKFLOW_TRIGGERS } from '../../workflows';
-import { badRequest } from '../../errors';
+import { ApiError, badRequest } from '../../errors';
+import { calendarFeed, createCalendarLink, freeSlots, removeCalendarLink, SLOT_LENGTHS, updateAvailabilitySettings } from '../../availability';
+import { config } from '../../config';
+import { importFile, importWebsite, refreshWebSource } from '../../knowledge/import';
+import { rateLimit } from '../../ratelimit';
 import { zonedTimeToUtc } from '../../time';
-import { created, route } from '../router';
+import { created, publicRoute, route } from '../router';
 
 // ── Knowledge ───────────────────────────────────────────────────────────────
 
@@ -22,6 +26,41 @@ route(
   { permission: 'knowledge:write', body: z.object({ title: z.string().trim().min(1, 'Give the source a title').max(150), content, kind: z.enum(['text', 'file']).default('text'), visibility: visibility.default('internal') }) },
   async ({ session, body }) => created(await createSource(session.orgId, session.userId, body)),
 );
+
+// Files arrive as multipart form data, so this route reads the request itself instead of a JSON body.
+route('POST', '/knowledge/import/file', { permission: 'knowledge:write' }, async ({ req, session }) => {
+  rateLimit(`import:${session.orgId}`, 20, 10 * 60_000);
+  const limit = config.maxUploadMb * 1024 * 1024;
+  if (Number(req.headers.get('content-length') ?? 0) > limit + 64 * 1024) throw new ApiError(413, 'too_large', `That file is larger than ${config.maxUploadMb} MB.`);
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    throw badRequest('The upload could not be read. Try again.');
+  }
+  const file = form.get('file');
+  if (!(file instanceof File)) throw badRequest('Choose a file to import.');
+  if (file.size > limit) throw new ApiError(413, 'too_large', `That file is larger than ${config.maxUploadMb} MB.`);
+  const chosen = visibility.safeParse(form.get('visibility') ?? 'internal');
+  if (!chosen.success) throw badRequest('Choose who the knowledge may be used for.');
+  const title = String(form.get('title') ?? '').trim().slice(0, 140);
+  return created(await importFile(session.orgId, session.userId, { fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()), title, visibility: chosen.data }));
+});
+
+route(
+  'POST',
+  '/knowledge/import/website',
+  { permission: 'knowledge:write', body: z.object({ url: z.string().trim().min(4).max(2000), visibility: visibility.default('internal'), followLinks: z.boolean().default(false) }) },
+  async ({ session, body }) => {
+    rateLimit(`import-web:${session.orgId}`, 10, 10 * 60_000);
+    return created(await importWebsite(session.orgId, session.userId, { ...body, url: /^https?:\/\//i.test(body.url) ? body.url : `https://${body.url}` }));
+  },
+);
+
+route('POST', '/knowledge/sources/:sourceId/refresh', { permission: 'knowledge:write' }, async ({ session, params }) => {
+  rateLimit(`import-web:${session.orgId}`, 10, 10 * 60_000);
+  return refreshWebSource(session.orgId, session.userId, params.sourceId);
+});
 
 route('GET', '/knowledge/sources/:sourceId', { permission: 'knowledge:read' }, ({ session, params }) => getSource(session.orgId, params.sourceId));
 
@@ -117,6 +156,36 @@ route(
     );
   },
 );
+
+// Opening hours, slot length and free times.
+route('GET', '/availability', { permission: 'appointments:read' }, async ({ session, url }) => {
+  const days = Number(url.searchParams.get('days') ?? 7);
+  return freeSlots(session.orgId, { from: url.searchParams.get('from') ?? undefined, days: Number.isFinite(days) ? days : 7 });
+});
+
+route(
+  'PATCH',
+  '/availability',
+  {
+    permission: 'org:manage',
+    body: z.object({
+      openingHours: z.record(z.string(), z.array(z.tuple([z.number().int(), z.number().int()]))).nullable().optional(),
+      slotMinutes: z.number().int().refine((value) => (SLOT_LENGTHS as readonly number[]).includes(value), 'Choose one of the listed lengths').optional(),
+    }),
+  },
+  ({ session, body }) => updateAvailabilitySettings(session, body),
+);
+
+route('POST', '/calendar/link', { permission: 'org:manage' }, async ({ session }) => created(await createCalendarLink(session)));
+route('DELETE', '/calendar/link', { permission: 'org:manage' }, ({ session }) => removeCalendarLink(session));
+
+// The calendar feed itself: opened by calendar apps, which cannot sign in. The long random link is the key.
+publicRoute('GET', '/calendar/:token', {}, async ({ params, ip }) => {
+  rateLimit(`calendar:${ip}`, 60);
+  return new Response(await calendarFeed(params.token), {
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="appointments.ics"', 'Cache-Control': 'private, max-age=300', 'X-Robots-Tag': 'noindex' },
+  });
+});
 
 route(
   'PATCH',

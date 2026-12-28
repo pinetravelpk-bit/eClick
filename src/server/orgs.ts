@@ -8,6 +8,7 @@ import { config } from './config';
 import { getDb, schema } from './db/client';
 import { ApiError, badRequest, conflict, forbidden, notFound, pgCode, unauthorized } from './errors';
 import { mailTransport, sendMail } from './mail';
+import { createLoginChallenge, sendVerificationEmail } from './auth/account';
 
 const { organizations, users, memberships, invitations, sessions } = schema;
 
@@ -22,6 +23,8 @@ export async function register(input: { name: string; email: string; password: s
       await audit(org.id, { type: 'user', userId: user.id }, 'organization.created', { type: 'organization', id: org.id, summary: org.name }, tx);
       return { userId: user.id, orgId: org.id };
     });
+    // Not awaited: the account exists whether or not the mail server answers.
+    void sendVerificationEmail(userId).catch((error) => console.error('[mail] verification message failed', error instanceof Error ? error.message : error));
     return createSession(userId, orgId);
   } catch (error) {
     if (pgCode(error) === '23505') throw conflict('An account with this email already exists. Sign in instead.', 'email_taken');
@@ -37,6 +40,7 @@ export async function login(input: { email: string; password: string }) {
   dummyHash ??= hashPassword('not-a-real-password');
   const ok = await verifyPassword(input.password, user?.passwordHash ?? (await dummyHash));
   if (!user || !ok) throw unauthorized('Incorrect email or password');
+  if (user.totpEnabledAt) return { challenge: await createLoginChallenge(user.id) };
   const [membership] = await getDb()
     .select({ orgId: memberships.orgId })
     .from(memberships)
@@ -44,7 +48,7 @@ export async function login(input: { email: string; password: string }) {
     .orderBy(asc(memberships.createdAt))
     .limit(1);
   if (!membership) throw new ApiError(403, 'no_organization', 'This account no longer belongs to any organization.');
-  return createSession(user.id, membership.orgId);
+  return { token: await createSession(user.id, membership.orgId) };
 }
 
 export async function listMyOrganizations(userId: string) {

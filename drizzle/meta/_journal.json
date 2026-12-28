@@ -29,6 +29,13 @@
       "when": 1798412848669,
       "tag": "0003_widget_and_password_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798417921253,
+      "tag": "0004_account_channels_billing",
+      "breakpoints": true
     }
   ]
 }

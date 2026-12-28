@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { api } from '@/lib/api-client';
+import { api, ApiClientError } from '@/lib/api-client';
 import { useAction } from '@/lib/use-action';
 import { Button, Field, Input, Notice } from './ui';
 
@@ -16,11 +16,36 @@ export function AuthForm(props: Props) {
   const [values, setValues] = useState({ name: '', organization: '', email: props.mode === 'invite' ? props.email : '', password: '' });
   const set = (key: keyof typeof values) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [key]: event.target.value }));
 
+  // Two-step sign-in: after a correct password the server hands back a short-lived token and waits for a code.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+
+  async function submitCode(event: FormEvent) {
+    event.preventDefault();
+    const done = await run('code', async () => {
+      try {
+        await api('POST', '/auth/login/two-factor', { challenge, code });
+        return true;
+      } catch (caught) {
+        // An expired attempt cannot be retried with another code: go back to the password step.
+        if (caught instanceof ApiClientError && caught.code === 'challenge_expired') setChallenge(null);
+        throw caught;
+      }
+    });
+    if (done) window.location.assign('/app');
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const done = await run('submit', async () => {
-      if (props.mode === 'login') await api('POST', '/auth/login', { email: values.email, password: values.password });
-      else if (props.mode === 'register') await api('POST', '/auth/register', values);
+      if (props.mode === 'login') {
+        const result = await api<{ twoFactor: boolean; challenge?: string }>('POST', '/auth/login', { email: values.email, password: values.password });
+        if (result.twoFactor && result.challenge) {
+          setChallenge(result.challenge);
+          setCode('');
+          return false;
+        }
+      } else if (props.mode === 'register') await api('POST', '/auth/register', values);
       else await api('POST', `/invitations/accept/${props.token}`, { name: values.name || undefined, password: values.password });
       return true;
     });
@@ -30,6 +55,25 @@ export function AuthForm(props: Props) {
 
   const needsName = props.mode === 'register' || (props.mode === 'invite' && !props.hasAccount);
   const newPassword = props.mode === 'register' || (props.mode === 'invite' && !props.hasAccount);
+
+  if (challenge) {
+    return (
+      <form onSubmit={submitCode} className="space-y-4" noValidate data-step="two-factor">
+        {error && <Notice tone="danger" title={error} />}
+        <Field label="Code from your authenticator app" hint="Six digits. If you lost your phone, enter one of your recovery codes instead.">
+          <Input value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" inputMode="text" autoFocus required maxLength={20} className="font-mono tracking-widest" />
+        </Field>
+        <Button type="submit" size="lg" className="w-full" busy={pending === 'code'}>
+          Verify and sign in
+        </Button>
+        <p className="text-center text-sm">
+          <button type="button" className="font-medium text-brand hover:underline" onClick={() => setChallenge(null)}>
+            Use a different account
+          </button>
+        </p>
+      </form>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>

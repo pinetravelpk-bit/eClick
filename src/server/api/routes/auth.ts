@@ -2,6 +2,22 @@ import { z } from 'zod';
 import { ROLES, type Role } from '../../auth/rbac';
 import { changePassword, confirmPasswordReset, createMemberResetLink, describeReset, requestPasswordReset } from '../../auth/reset';
 import { destroySession, sessionCookie } from '../../auth/session';
+import {
+  completeLoginChallenge,
+  confirmEmail,
+  deleteOrganization,
+  deleteOwnAccount,
+  disableTwoFactor,
+  enableTwoFactor,
+  exportOrganization,
+  regenerateRecoveryCodes,
+  securityStatus,
+  sendVerificationEmail,
+  setLocale,
+  signOutOtherSessions,
+  startTwoFactorSetup,
+} from '../../auth/account';
+import { localeCookie, LOCALES } from '../../../lib/i18n';
 import { config } from '../../config';
 import { listAudit } from '../../audit';
 import { integrationCatalogue } from '../../integrations';
@@ -51,9 +67,97 @@ publicRoute(
 
 publicRoute('POST', '/auth/login', { body: z.object({ email, password: z.string().min(1).max(128) }) }, async ({ body, ip, setCookie }) => {
   rateLimit(`auth:${ip}`, 10);
-  setCookie(sessionCookie(await login(body)));
+  const result = await login(body);
+  // Two-step sign-in: no session yet, only a short-lived token that must come back with a code.
+  if ('challenge' in result) return { ok: true, twoFactor: true, challenge: result.challenge };
+  setCookie(sessionCookie(result.token));
+  return { ok: true, twoFactor: false };
+});
+
+publicRoute('POST', '/auth/login/two-factor', { body: z.object({ challenge: z.string().max(100), code: z.string().trim().min(6).max(20) }) }, async ({ body, ip, setCookie }) => {
+  rateLimit(`auth:${ip}`, 10);
+  setCookie(sessionCookie(await completeLoginChallenge(body.challenge, body.code)));
   return { ok: true };
 });
+
+publicRoute('POST', '/auth/verify-email/:token', {}, async ({ params, ip }) => {
+  rateLimit(`verify:${ip}`, 20);
+  return confirmEmail(params.token);
+});
+
+route('GET', '/me/security', { permission: null }, ({ session }) => securityStatus(session));
+
+route('POST', '/me/verify-email', { permission: null }, async ({ session }) => {
+  rateLimit(`verify-to:${session.userId}`, 3, 60 * 60_000);
+  return sendVerificationEmail(session.userId);
+});
+
+route('POST', '/me/two-factor/setup', { permission: null }, async ({ session, ip }) => {
+  rateLimit(`2fa:${ip}`, 10);
+  return startTwoFactorSetup(session);
+});
+
+route('POST', '/me/two-factor/enable', { permission: null, body: z.object({ code: z.string().trim().min(6).max(10) }) }, async ({ session, body, ip }) => {
+  rateLimit(`2fa:${ip}`, 10);
+  return enableTwoFactor(session, body.code);
+});
+
+route('POST', '/me/two-factor/disable', { permission: null, body: z.object({ password: z.string().min(1).max(128) }) }, async ({ session, body, ip }) => {
+  rateLimit(`2fa:${ip}`, 10);
+  await disableTwoFactor(session, body.password);
+  return { ok: true };
+});
+
+route('POST', '/me/two-factor/recovery-codes', { permission: null, body: z.object({ password: z.string().min(1).max(128) }) }, async ({ session, body, ip }) => {
+  rateLimit(`2fa:${ip}`, 10);
+  return regenerateRecoveryCodes(session, body.password);
+});
+
+route('POST', '/me/sessions/sign-out-others', { permission: null }, ({ session }) => signOutOtherSessions(session));
+
+route('PATCH', '/me/locale', { permission: null, body: z.object({ locale: z.enum(LOCALES) }) }, async ({ session, body, setCookie }) => {
+  await setLocale(session, body.locale);
+  setCookie(localeCookie(body.locale));
+  return { ok: true };
+});
+
+publicRoute('POST', '/locale', { body: z.object({ locale: z.enum(LOCALES) }) }, async ({ body, session, setCookie }) => {
+  if (session) await setLocale(session, body.locale);
+  setCookie(localeCookie(body.locale));
+  return { ok: true };
+});
+
+route('DELETE', '/me', { permission: null, body: z.object({ password: z.string().min(1).max(128) }) }, async ({ session, body, ip, setCookie }) => {
+  rateLimit(`auth:${ip}`, 10);
+  await deleteOwnAccount(session, body.password);
+  setCookie(sessionCookie(null));
+  return { ok: true };
+});
+
+route('GET', '/organizations/current/export', { permission: 'org:own' }, async ({ session }) => {
+  rateLimit(`export:${session.orgId}`, 3, 10 * 60_000);
+  const data = await exportOrganization(session);
+  const name = session.orgName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'organization';
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${name}-export-${new Date().toISOString().slice(0, 10)}.json"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+});
+
+route(
+  'DELETE',
+  '/organizations/current',
+  { permission: 'org:own', body: z.object({ password: z.string().min(1).max(128), confirmName: z.string().max(200) }) },
+  async ({ session, body, ip, setCookie }) => {
+    rateLimit(`auth:${ip}`, 10);
+    await deleteOrganization(session, body);
+    setCookie(sessionCookie(null));
+    return { ok: true };
+  },
+);
 
 publicRoute('POST', '/auth/password-reset/request', { body: z.object({ email }) }, async ({ body, ip }) => {
   rateLimit(`reset:${ip}`, 5);
@@ -102,7 +206,7 @@ publicRoute(
 );
 
 route('GET', '/me', { permission: null }, async ({ session }) => ({
-  user: { id: session.userId, name: session.userName, email: session.email },
+  user: { id: session.userId, name: session.userName, email: session.email, emailVerified: session.emailVerified, twoFactor: session.twoFactor, locale: session.locale, platformAdmin: session.platformAdmin },
   organization: { id: session.orgId, name: session.orgName, plan: session.plan, timezone: session.timezone },
   role: session.role,
   organizations: await listMyOrganizations(session.userId),

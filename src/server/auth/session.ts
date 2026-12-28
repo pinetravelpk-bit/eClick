@@ -17,6 +17,12 @@ export type Session = {
   plan: string;
   timezone: string;
   role: Role;
+  emailVerified: boolean;
+  twoFactor: boolean;
+  locale: string;
+  platformAdmin: boolean;
+  /** Set when a platform administrator suspended this organization. */
+  suspended: boolean;
 };
 
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -62,6 +68,11 @@ export async function resolveSession(token: string | null): Promise<Session | nu
       plan: organizations.plan,
       timezone: organizations.timezone,
       role: memberships.role,
+      emailVerifiedAt: users.emailVerifiedAt,
+      totpEnabledAt: users.totpEnabledAt,
+      locale: users.locale,
+      platformAdmin: users.platformAdmin,
+      suspendedAt: organizations.suspendedAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -69,7 +80,9 @@ export async function resolveSession(token: string | null): Promise<Session | nu
     .innerJoin(memberships, and(eq(memberships.orgId, sessions.orgId), eq(memberships.userId, sessions.userId)))
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  return row ? { ...row, role: row.role as Role, tokenHash } : null;
+  if (!row) return null;
+  const { emailVerifiedAt, totpEnabledAt, suspendedAt, ...rest } = row;
+  return { ...rest, role: row.role as Role, tokenHash, emailVerified: Boolean(emailVerifiedAt), twoFactor: Boolean(totpEnabledAt), suspended: Boolean(suspendedAt) };
 }
 
 export async function destroySession(token: string | null) {
