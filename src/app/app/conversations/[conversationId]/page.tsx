@@ -28,6 +28,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
         <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">{conversation.title}</h1>
         {conversation.channel === 'sandbox' && <Badge>Sandbox</Badge>}
         {conversation.channel === 'widget' && <Badge tone="brand">Website</Badge>}
+                    {conversation.channel === 'whatsapp' && <Badge tone="ok">WhatsApp</Badge>}
         <StatusBadge status={conversation.status} />
       </div>
       <p className="mb-4 text-sm text-muted">
@@ -38,7 +39,12 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
           Started by an anonymous visitor on your website. {conversation.status === 'closed' ? '' : 'New messages appear here on their own.'}
         </p>
       )}
-      {conversation.channel === 'widget' && conversation.status !== 'closed' && <AutoRefresh />}
+      {conversation.channel === 'whatsapp' && (
+        <Notice tone="info" title="A WhatsApp conversation" className="mb-4">
+          The customer wrote to your WhatsApp number. The AI employee answers from public-approved knowledge only. If you take over, your replies are sent to the customer on WhatsApp.
+        </Notice>
+      )}
+      {(conversation.channel === 'widget' || conversation.channel === 'whatsapp') && conversation.status !== 'closed' && <AutoRefresh />}
       {conversation.status === 'human' && (
         <Notice tone="warn" title="A team member has this conversation" className="mb-4">The AI employee is paused here until it is returned.</Notice>
       )}

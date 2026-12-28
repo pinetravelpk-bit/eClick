@@ -10,6 +10,7 @@ export function ConversationControls({ conversationId, status, canWrite }: { con
   const router = useRouter();
   const { run, error, isPending, pending } = useAction();
   const [reply, setReply] = useState('');
+  const [delivery, setDelivery] = useState<string | null>(null);
 
   async function handover(action: 'take_over' | 'return_to_ai' | 'close') {
     if (action === 'close' && !window.confirm('Close this conversation? It cannot be reopened.')) return;
@@ -19,9 +20,12 @@ export function ConversationControls({ conversationId, status, canWrite }: { con
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    const done = await run('reply', () => api('POST', `/conversations/${conversationId}/messages`, { content: reply }).then(() => true));
-    if (done) {
+    setDelivery(null);
+    const sent = await run('reply', () => api<{ delivery?: { status: string; error: string } }>('POST', `/conversations/${conversationId}/messages`, { content: reply }));
+    if (sent) {
       setReply('');
+      // On WhatsApp the reply is kept in the transcript either way; say so if it did not go out.
+      if (sent.delivery && sent.delivery.status !== 'sent') setDelivery(sent.delivery.error || 'The provider did not accept the message.');
       router.refresh();
     }
   }
@@ -30,6 +34,11 @@ export function ConversationControls({ conversationId, status, canWrite }: { con
   return (
     <div className="border-t border-line-soft p-4">
       {error && <Notice tone="danger" title={error} className="mb-3" />}
+      {delivery && (
+        <Notice tone="danger" title="Your reply was saved here but was NOT delivered on WhatsApp" className="mb-3">
+          {delivery}
+        </Notice>
+      )}
       {status === 'human' && (
         <form onSubmit={send} className="mb-3 flex items-end gap-2">
           <label className="flex-1">

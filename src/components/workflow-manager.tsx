@@ -56,7 +56,7 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
 
       {canWrite && (
         <Card>
-          <CardHeader title="New workflow" description="One trigger, one action. Drafts are never sent automatically — no outbound channel is connected." />
+          <CardHeader title="New workflow" description="One trigger, one action. A draft is never sent on its own: a person approves it first. It is then emailed if email is connected under Channels and the lead agreed to be contacted; otherwise it is only recorded." />
           <form onSubmit={create} className="grid gap-4 p-5 sm:grid-cols-3">
             <Field label="Name">
               <Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required maxLength={120} placeholder="e.g. Follow up new leads" />

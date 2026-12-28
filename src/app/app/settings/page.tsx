@@ -7,6 +7,7 @@ import { requireSession } from '@/lib/page-session';
 import { formatDateTime, titleCase } from '@/lib/format';
 import { listAudit } from '@/server/audit';
 import { can } from '@/server/auth/rbac';
+import { enabledChannels } from '@/server/channels';
 import { getAvailabilitySettings } from '@/server/availability';
 import { integrationCatalogue } from '@/server/integrations';
 import { countLiveWidgets } from '@/server/widget';
@@ -18,7 +19,7 @@ const STATUS = { active: { label: 'Active', tone: 'ok' }, available: { label: 'A
 export default async function SettingsPage() {
   const session = await requireSession('org:read');
   const canAudit = can(session.role, 'audit:read');
-  const [integrations, audit] = [integrationCatalogue(await countLiveWidgets(session.orgId)), canAudit ? await listAudit(session.orgId, 100) : []];
+  const [integrations, audit] = [integrationCatalogue(await countLiveWidgets(session.orgId), await enabledChannels(session.orgId)), canAudit ? await listAudit(session.orgId, 100) : []];
   const availability = await getAvailabilitySettings(session.orgId);
   const zones = Intl.supportedValuesOf('timeZone');
   const timezones = zones.includes(session.timezone) ? zones : [session.timezone, ...zones];

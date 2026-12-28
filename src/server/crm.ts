@@ -129,6 +129,10 @@ export async function createLead(orgId: string, actor: Actor, input: LeadInput) 
     input: input.requirement ?? '',
     'lead.name': input.name,
     'lead.requirement': input.requirement ?? '',
+    // Used only to address an approved follow-up; never shown in a template unless the author writes it.
+    'lead.email': normalizeEmail(input.email) ?? '',
+    'lead.contactId': result.lead.contactId,
+    'lead.consent': input.consent ? 'yes' : 'no',
   });
   return result;
 }

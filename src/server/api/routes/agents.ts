@@ -11,6 +11,7 @@ import {
   updateAgentConfig,
 } from '../../agents';
 import type { Session } from '../../auth/session';
+import { sendCustomerMessage } from '../../channels';
 import { addOperatorMessage, getConversation, listConversations, listMessages, setConversationStatus } from '../../conversations';
 import { runChat, type ChatEvent, type ChatRequest } from '../../engine/chat';
 import { ApiError } from '../../errors';
@@ -181,5 +182,16 @@ route(
   'POST',
   '/conversations/:conversationId/messages',
   { permission: 'conversations:write', body: z.object({ content: z.string().trim().min(1).max(4000) }) },
-  async ({ session, params, body }) => created(await addOperatorMessage(session.orgId, session.userId, params.conversationId, body.content)),
+  async ({ session, params, body }) => {
+    const message = await addOperatorMessage(session.orgId, session.userId, params.conversationId, body.content);
+    // On a messaging channel the reply also has to leave the building. The result says whether it did.
+    const conversation = await getConversation(session.orgId, params.conversationId);
+    if (conversation.channel !== 'whatsapp' || !conversation.externalId) return created(message);
+    try {
+      const sent = await sendCustomerMessage(session.orgId, { channel: 'whatsapp', to: `+${conversation.externalId}`, body: body.content, conversationId: conversation.id, sentBy: session.userId });
+      return created({ ...message, delivery: { status: sent.status, error: sent.error } });
+    } catch (error) {
+      return created({ ...message, delivery: { status: 'failed', error: error instanceof Error ? error.message : 'The message could not be sent' } });
+    }
+  },
 );

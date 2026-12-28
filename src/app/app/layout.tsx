@@ -21,6 +21,8 @@ const NAV_PERMISSIONS: Record<NavKey, Permission> = {
   leads: 'crm:read',
   appointments: 'appointments:read',
   workflows: 'workflows:read',
+  analytics: 'analytics:read',
+  channels: 'messages:send',
   usage: 'usage:read',
   team: 'members:read',
   settings: 'org:read',

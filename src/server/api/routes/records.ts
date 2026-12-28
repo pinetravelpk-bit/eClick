@@ -5,8 +5,11 @@ import { createLead, LEAD_STAGES, listLeads, updateLeadStage } from '../../crm';
 import { createSource, deleteSource, getSource, listSources, MAX_SOURCE_CHARS, reindexSource, retrieve, updateSource } from '../../knowledge';
 import { decideTask, listTasks } from '../../tasks';
 import { createWorkflow, deleteWorkflow, listRuns, listWorkflows, runWorkflowManually, setWorkflowEnabled, WORKFLOW_ACTIONS, WORKFLOW_TRIGGERS } from '../../workflows';
+import { ANALYTICS_RANGES, analyticsCsv, getAnalytics, type AnalyticsRange } from '../../analytics';
 import { ApiError, badRequest } from '../../errors';
 import { calendarFeed, createCalendarLink, freeSlots, removeCalendarLink, SLOT_LENGTHS, updateAvailabilitySettings } from '../../availability';
+import { can } from '../../auth/rbac';
+import { CHANNEL_PROVIDERS, type ChannelProvider, handleWhatsappHook, listChannels, listOutbound, messageContact, removeChannel, saveChannel, sendTestMessage, verifyWhatsappHook } from '../../channels';
 import { config } from '../../config';
 import { importFile, importWebsite, refreshWebSource } from '../../knowledge/import';
 import { rateLimit } from '../../ratelimit';
@@ -247,3 +250,84 @@ route(
       await runWorkflowManually(session.orgId, session.userId, params.workflowId, body.input || 'Manual run', req.headers.get('idempotency-key')?.slice(0, 100) || randomUUID()),
     ),
 );
+
+// ── Channels and messages to customers ──────────────────────────────────────
+
+/** An unknown provider name in the address is simply not found. */
+const channelProvider = {
+  parse(value: string): ChannelProvider {
+    if (!(CHANNEL_PROVIDERS as readonly string[]).includes(value)) throw new ApiError(404, 'not_found', 'Unknown channel');
+    return value as ChannelProvider;
+  },
+};
+const messageChannel = z.enum(['email', 'whatsapp', 'sms']);
+
+route('GET', '/channels', { permission: 'messages:send' }, async ({ session }) => {
+  const channels = await listChannels(session.orgId);
+  // Only people who manage channels see the connection details; others see what is switched on.
+  return can(session.role, 'channels:manage') ? channels : channels.map(({ provider, channel, enabled }) => ({ provider, channel, enabled }));
+});
+
+route(
+  'PATCH',
+  '/channels/:provider',
+  { permission: 'channels:manage', body: z.object({ enabled: z.boolean(), settings: z.record(z.string(), z.string().max(1000)), secret: z.record(z.string(), z.string().max(1000)).optional() }) },
+  ({ session, params, body }) => saveChannel(session, channelProvider.parse(params.provider), body),
+);
+
+route('DELETE', '/channels/:provider', { permission: 'channels:manage' }, ({ session, params }) => removeChannel(session, channelProvider.parse(params.provider)));
+
+route('POST', '/channels/:provider/test', { permission: 'channels:manage', body: z.object({ to: z.string().trim().min(3).max(200) }) }, async ({ session, params, body }) => {
+  rateLimit(`channel-test:${session.orgId}`, 10, 10 * 60_000);
+  return created(await sendTestMessage(session, channelProvider.parse(params.provider), body.to));
+});
+
+route('GET', '/messages/outbound', { permission: 'messages:send' }, ({ session }) => listOutbound(session.orgId));
+
+route(
+  'POST',
+  '/messages/send',
+  {
+    permission: 'messages:send',
+    body: z.object({
+      leadId: z.string().uuid(),
+      channel: messageChannel,
+      subject: z.string().trim().max(200).optional(),
+      body: z.string().trim().min(1, 'Write a message first').max(4000),
+      acknowledgeNoConsent: z.boolean().optional(),
+    }),
+  },
+  async ({ session, body }) => {
+    rateLimit(`send:${session.userId}`, 30, 10 * 60_000);
+    return created(await messageContact(session, body));
+  },
+);
+
+// Meta calls these two. They cannot sign in: the address holds a random key and each delivery is signed.
+publicRoute('GET', '/hooks/whatsapp/:hookKey', {}, async ({ params, url, ip }) => {
+  rateLimit(`hook:${ip}`, 30);
+  return new Response(await verifyWhatsappHook(params.hookKey, url.searchParams), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+});
+
+publicRoute('POST', '/hooks/whatsapp/:hookKey', {}, async ({ params, req, ip }) => {
+  rateLimit(`hook:${ip}`, 600);
+  const raw = await req.text();
+  if (raw.length > 1024 * 1024) throw new ApiError(413, 'too_large', 'Too large');
+  return handleWhatsappHook(params.hookKey, raw, req.headers.get('x-hub-signature-256'));
+});
+
+// ── Analytics ───────────────────────────────────────────────────────────────
+
+const analyticsRange = (url: URL): AnalyticsRange => {
+  const days = Number(url.searchParams.get('days') ?? 30);
+  return (ANALYTICS_RANGES as readonly number[]).includes(days) ? (days as AnalyticsRange) : 30;
+};
+
+route('GET', '/analytics', { permission: 'analytics:read' }, ({ session, url }) => getAnalytics(session.orgId, session.timezone, analyticsRange(url)));
+
+route('GET', '/analytics/export', { permission: 'analytics:read' }, async ({ session, url }) => {
+  const data = await getAnalytics(session.orgId, session.timezone, analyticsRange(url));
+  return new Response(analyticsCsv(data), {
+    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="analytics-${data.from}-to-${data.to}.csv"`, 'Cache-Control': 'no-store' },
+  });
+});

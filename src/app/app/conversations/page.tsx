@@ -41,6 +41,7 @@ export default async function ConversationsPage() {
                     </div>
                     {conversation.channel === 'sandbox' && <Badge>Sandbox</Badge>}
                     {conversation.channel === 'widget' && <Badge tone="brand">Website</Badge>}
+                    {conversation.channel === 'whatsapp' && <Badge tone="ok">WhatsApp</Badge>}
                     <StatusBadge status={conversation.status} />
                   </Link>
                 </li>

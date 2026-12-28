@@ -36,6 +36,13 @@
       "when": 1798417921253,
       "tag": "0004_account_channels_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798419375935,
+      "tag": "0005_inbound_events",
+      "breakpoints": true
     }
   ]
 }

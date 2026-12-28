@@ -27,6 +27,11 @@ export type ChatRequest = {
    * knowledge marked public, and the conversation is tied to a token held by the visitor's browser.
    */
   widget?: { visitorTokenHash: string };
+  /**
+   * Set for a messaging channel (live mode only). The customer is identified by the provider (a
+   * WhatsApp number), is not signed in, and is answered from public knowledge only.
+   */
+  external?: { channel: 'whatsapp'; externalId: string; title?: string };
 };
 
 export type ChatEvent =
@@ -55,7 +60,8 @@ export async function runChat(session: ChatContext, request: ChatRequest, emit: 
   if (request.widget && request.mode !== 'live') throw conflict('The website widget only runs live conversations.');
   const { agent, config, versionId } = await resolveChatConfig(orgId, request.agentId, request.mode);
   await assertWithinBudget(orgId, session.plan);
-  const channel = request.mode === 'sandbox' ? 'sandbox' : request.widget ? 'widget' : 'internal';
+  if (request.external && request.mode !== 'live') throw conflict('Messaging channels only run live conversations.');
+  const channel = request.mode === 'sandbox' ? 'sandbox' : request.widget ? 'widget' : request.external ? request.external.channel : 'internal';
 
   let conversationId = request.conversationId;
   if (conversationId) {
@@ -71,9 +77,10 @@ export async function runChat(session: ChatContext, request: ChatRequest, emit: 
         agentId: agent.id,
         agentVersionId: versionId,
         channel,
-        title: request.message.slice(0, 80),
+        title: (request.external?.title || request.message).slice(0, 80),
         createdBy: session.userId,
         visitorTokenHash: request.widget?.visitorTokenHash ?? null,
+        externalId: request.external?.externalId ?? null,
       })
       .returning();
     conversationId = conversation.id;
@@ -96,7 +103,7 @@ export async function runChat(session: ChatContext, request: ChatRequest, emit: 
   const sources = await retrieve(orgId, restated ? [request.message, restated] : request.message, {
     sourceIds: config.knowledgeScope.mode === 'selected' ? config.knowledgeScope.sourceIds : null,
     // An anonymous website visitor is never answered from internal-only knowledge.
-    publicOnly: Boolean(request.widget),
+    publicOnly: Boolean(request.widget || request.external),
   });
   const { proposals, missing } = proposeTools(request.message, config.tools, session.timezone);
 

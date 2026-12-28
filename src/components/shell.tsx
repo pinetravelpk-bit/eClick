@@ -2,6 +2,7 @@
 
 import {
   Bot,
+  BarChart3,
   CalendarClock,
   ClipboardCheck,
   Gauge,
@@ -9,6 +10,7 @@ import {
   LibraryBig,
   LogOut,
   Menu,
+  Send,
   MessagesSquare,
   Settings,
   Store,
@@ -24,7 +26,7 @@ import { api } from '@/lib/api-client';
 import { Logo } from './brand';
 import { cx } from './ui';
 
-export type NavKey = 'overview' | 'employees' | 'marketplace' | 'knowledge' | 'conversations' | 'tasks' | 'leads' | 'appointments' | 'workflows' | 'usage' | 'team' | 'settings';
+export type NavKey = 'overview' | 'employees' | 'marketplace' | 'knowledge' | 'conversations' | 'tasks' | 'leads' | 'appointments' | 'workflows' | 'analytics' | 'channels' | 'usage' | 'team' | 'settings';
 
 const NAV: Array<{ key: NavKey; href: string; label: string; icon: typeof Bot; group: string }> = [
   { key: 'overview', href: '/app', label: 'Overview', icon: LayoutDashboard, group: 'Workspace' },
@@ -36,6 +38,8 @@ const NAV: Array<{ key: NavKey; href: string; label: string; icon: typeof Bot; g
   { key: 'leads', href: '/app/leads', label: 'Leads', icon: UserRoundSearch, group: 'Work' },
   { key: 'appointments', href: '/app/appointments', label: 'Appointments', icon: CalendarClock, group: 'Work' },
   { key: 'workflows', href: '/app/workflows', label: 'Workflows', icon: Workflow, group: 'Work' },
+  { key: 'analytics', href: '/app/analytics', label: 'Analytics', icon: BarChart3, group: 'Organization' },
+  { key: 'channels', href: '/app/channels', label: 'Channels', icon: Send, group: 'Organization' },
   { key: 'usage', href: '/app/usage', label: 'Usage & plan', icon: Gauge, group: 'Organization' },
   { key: 'team', href: '/app/team', label: 'Team', icon: Users, group: 'Organization' },
   { key: 'settings', href: '/app/settings', label: 'Settings', icon: Settings, group: 'Organization' },

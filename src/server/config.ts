@@ -59,6 +59,13 @@ export const config = {
     return value.length >= 16 ? value : '';
   },
   /** Bearer token for GET /api/v1/metrics. Empty: the endpoint answers 404. */
+  /** Where WhatsApp Cloud API calls go. Changed only to follow a newer API version, or by tests. */
+  get whatsappApiBase() {
+    return (process.env.WHATSAPP_API_BASE ?? 'https://graph.facebook.com/v21.0').replace(/\/$/, '');
+  },
+  get twilioApiBase() {
+    return (process.env.TWILIO_API_BASE ?? 'https://api.twilio.com').replace(/\/$/, '');
+  },
   get metricsToken() {
     return process.env.METRICS_TOKEN ?? '';
   },

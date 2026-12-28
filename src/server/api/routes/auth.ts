@@ -20,6 +20,7 @@ import {
 import { localeCookie, LOCALES } from '../../../lib/i18n';
 import { config } from '../../config';
 import { listAudit } from '../../audit';
+import { enabledChannels } from '../../channels';
 import { integrationCatalogue } from '../../integrations';
 import { countLiveWidgets } from '../../widget';
 import { mailTransport } from '../../mail';
@@ -288,4 +289,4 @@ route('PATCH', '/billing/plan', { permission: 'billing:manage', body: z.object({
 
 route('GET', '/audit', { permission: 'audit:read' }, ({ session }) => listAudit(session.orgId, 200));
 
-route('GET', '/integrations', { permission: 'org:read' }, async ({ session }) => integrationCatalogue(await countLiveWidgets(session.orgId)));
+route('GET', '/integrations', { permission: 'org:read' }, async ({ session }) => integrationCatalogue(await countLiveWidgets(session.orgId), await enabledChannels(session.orgId)));

@@ -544,6 +544,18 @@ export const outboundMessages = pgTable(
   (t) => [index('outbound_messages_org_idx').on(t.orgId, t.createdAt)],
 );
 
+/** Messages received from a provider's webhook, so a repeated delivery is handled once. */
+export const inboundEvents = pgTable(
+  'inbound_events',
+  {
+    orgId: orgId(),
+    provider: text('provider').notNull(),
+    externalId: text('external_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.provider, t.externalId] })],
+);
+
 /** Invoices written by the platform operator. Payment happens outside the product. */
 export const invoices = pgTable(
   'invoices',

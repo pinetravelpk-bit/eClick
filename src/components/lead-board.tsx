@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
+import { Send } from 'lucide-react';
 import { api } from '@/lib/api-client';
 import { plural, timeAgo, titleCase } from '@/lib/format';
 import { useAction } from '@/lib/use-action';
+import { LeadMessage } from './channel-manager';
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Notice, Select, StatusBadge, Table, Textarea } from './ui';
 
 type Lead = {
@@ -24,11 +26,12 @@ type Lead = {
 
 const empty = { name: '', email: '', phone: '', requirement: '', consent: false };
 
-export function LeadBoard({ leads, stages, canWrite }: { leads: Lead[]; stages: readonly string[]; canWrite: boolean }) {
+export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { leads: Lead[]; stages: readonly string[]; canWrite: boolean; canSend: boolean; channels: Array<'email' | 'whatsapp' | 'sms'> }) {
   const router = useRouter();
   const { run, error, isPending } = useAction();
   const [form, setForm] = useState(empty);
   const [open, setOpen] = useState(false);
+  const [writingTo, setWritingTo] = useState<string | null>(null);
   // One key per form fill, so a double submit or a retry cannot create the lead twice.
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
 
@@ -116,7 +119,8 @@ export function LeadBoard({ leads, stages, canWrite }: { leads: Lead[]; stages: 
             </thead>
             <tbody>
               {leads.map((lead) => (
-                <tr key={lead.id}>
+                <Fragment key={lead.id}>
+                <tr>
                   <td>
                     <p className="font-medium">{lead.name}</p>
                     <p className="text-xs text-muted">{[lead.email, lead.phone].filter(Boolean).join(' · ') || 'No contact details'}</p>
@@ -124,6 +128,11 @@ export function LeadBoard({ leads, stages, canWrite }: { leads: Lead[]; stages: 
                       {lead.leadCount > 1 && <Badge>{lead.leadCount} enquiries</Badge>}
                       {!lead.consent && <Badge tone="warn">No contact consent recorded</Badge>}
                     </p>
+                    {canSend && (
+                      <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline" onClick={() => setWritingTo(writingTo === lead.id ? null : lead.id)} aria-expanded={writingTo === lead.id}>
+                        <Send size={13} aria-hidden="true" /> Write to {lead.name.split(' ')[0]}
+                      </button>
+                    )}
                   </td>
                   <td className="max-w-xs">
                     <p className="line-clamp-3 text-sm">{lead.requirement || <span className="text-muted">—</span>}</p>
@@ -155,6 +164,14 @@ export function LeadBoard({ leads, stages, canWrite }: { leads: Lead[]; stages: 
                     )}
                   </td>
                 </tr>
+                {writingTo === lead.id && (
+                  <tr>
+                    <td colSpan={4} className="bg-paper/40">
+                      <LeadMessage lead={lead} channels={channels} onClose={() => setWritingTo(null)} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </Table>
