@@ -119,6 +119,39 @@ describe('an AI employee and opening hours', () => {
     return { ...tenant, agentId };
   }
 
+  it('understands and answers in Urdu and Roman Urdu', async () => {
+    const { client, agentId } = await tenantWithEmployee('AI Urdu Org');
+    // Open all day, every day, so "tomorrow" is always a day the request can be taken.
+    const always = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((day) => [day, [[0, 1440]]]));
+    await client.patch('/availability', { openingHours: always, slotMinutes: 30 });
+
+    const urdu = await client.post(`/agents/${agentId}/chat`, { message: 'کل شام 5 بجے کی اپائنٹمنٹ چاہیے' });
+    expect(urdu.data.actions[0]).toMatchObject({ tool: 'request_appointment', outcome: 'executed' });
+    expect(urdu.data.answer).toContain('اپائنٹمنٹ کی درخواست درج کر لی ہے');
+    expect(urdu.data.answer).toContain('5:00 pm');
+    expect(urdu.data.answer).toContain('تصدیق');
+
+    const roman = await client.post(`/agents/${agentId}/chat`, { message: 'Parson subah 10 baje appointment chahiye' });
+    expect(roman.data.actions[0]).toMatchObject({ tool: 'request_appointment', outcome: 'executed' });
+    expect(roman.data.answer).toMatch(/appointment ki request darj kar li hai \(.*10:00 am\)/);
+
+    const noTime = await client.post(`/agents/${agentId}/chat`, { message: 'mujhe mulaqat ka time chahiye' });
+    expect(noTime.data.actions).toEqual([]);
+    expect(noTime.data.answer).toMatch(/tareekh aur waqt batayein/);
+
+    const saved = (await client.get('/appointments')).data;
+    expect(saved).toHaveLength(2);
+    // 5pm and 10am in Karachi.
+    expect(saved.map((item: { startsAt: string }) => item.startsAt.slice(11, 16)).sort()).toEqual(['05:00', '12:00']);
+
+    // Outside opening hours the refusal is in the customer's language and keeps the suggested times.
+    await client.patch('/availability', { openingHours: HOURS, slotMinutes: 30 });
+    const closed = await client.post(`/agents/${agentId}/chat`, { message: 'کل رات 11 بجے کی اپائنٹمنٹ چاہیے' });
+    expect(closed.data.actions[0]).toMatchObject({ tool: 'request_appointment', outcome: 'failed' });
+    expect(closed.data.answer).toContain('درخواست درج نہیں ہو سکی');
+    expect(closed.data.answer).toContain('اگلے دستیاب اوقات');
+  });
+
   it('takes a request inside opening hours and declines one outside, suggesting free times', async () => {
     const { client, agentId } = await tenantWithEmployee('AI Hours Org');
     await client.patch('/availability', { openingHours: HOURS, slotMinutes: 30 });

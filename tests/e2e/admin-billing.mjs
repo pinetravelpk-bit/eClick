@@ -4,7 +4,8 @@
  * Start the app in invoice mode and tell this script which database it uses, because the platform
  * administrator flag can only be granted from the command line:
  *
- *   APP_SECRET=… BILLING_MODE=invoice BILLING_INSTRUCTIONS="Bank: Example Bank\nAccount: 0000 1111" npm start
+ *   APP_SECRET=… BILLING_MODE=invoice BILLING_INSTRUCTIONS="Bank: Example Bank\nAccount: 0000 1111" \
+ *     BILLING_ISSUER="eClick (Pvt) Ltd\nIslamabad" npm start
  *   BASE_URL=http://localhost:3000 DATABASE_URL=postgres://… node tests/e2e/admin-billing.mjs
  *
  * Every run registers two throw-away organizations (the operator's and a customer's).

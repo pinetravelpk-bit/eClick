@@ -6,3 +6,6 @@ node_modules
 docs/screenshots
 test-results
 *.tsbuildinfo
+backups
+*.dump
+tests/e2e/*.png

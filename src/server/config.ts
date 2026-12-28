@@ -73,7 +73,6 @@ export const config = {
     const value = process.env.APP_SECRET ?? '';
     return value.length >= 16 ? value : '';
   },
-  /** Bearer token for GET /api/v1/metrics. Empty: the endpoint answers 404. */
   /** Where WhatsApp Cloud API calls go. Changed only to follow a newer API version, or by tests. */
   get whatsappApiBase() {
     return (process.env.WHATSAPP_API_BASE ?? 'https://graph.facebook.com/v21.0').replace(/\/$/, '');
@@ -81,8 +80,10 @@ export const config = {
   get twilioApiBase() {
     return (process.env.TWILIO_API_BASE ?? 'https://api.twilio.com').replace(/\/$/, '');
   },
+  /** Bearer token for GET /api/v1/metrics. Shorter than 16 characters, or empty: the endpoint answers 404. */
   get metricsToken() {
-    return process.env.METRICS_TOKEN ?? '';
+    const value = process.env.METRICS_TOKEN ?? '';
+    return value.length >= 16 ? value : '';
   },
   /** Largest file accepted for knowledge import, in megabytes. */
   get maxUploadMb() {

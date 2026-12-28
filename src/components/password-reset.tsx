@@ -1,5 +1,6 @@
 'use client';
 
+import { T, useT } from './i18n';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api-client';
@@ -10,6 +11,7 @@ type Delivery = 'smtp' | 'log' | 'none';
 
 /** Step 1: ask for a link. The result text depends on how this server delivers email, never on whether the account exists. */
 export function ForgotPasswordForm() {
+  const t = useT();
   const { run, error, pending } = useAction();
   const [email, setEmail] = useState('');
   const [delivery, setDelivery] = useState<Delivery | null>(null);
@@ -21,11 +23,12 @@ export function ForgotPasswordForm() {
   }
 
   if (delivery) {
+    const [before, after = ''] = t('If an account exists for {email}, a reset link is on its way. It works once and expires in 60 minutes.').split('{email}');
     return (
       <div className="space-y-4" data-reset-result={delivery}>
         {delivery === 'smtp' && (
           <Notice tone="ok" title="Check your email">
-            If an account exists for <strong>{email}</strong>, a reset link is on its way. It works once and expires in 60 minutes.
+            {before}<strong>{email}</strong>{after}
           </Notice>
         )}
         {delivery === 'log' && (
@@ -38,7 +41,7 @@ export function ForgotPasswordForm() {
             No reset link can be sent. Ask an owner or admin of your organization to create a reset link for you from the Team page.
           </Notice>
         )}
-        <Link href="/login" className={buttonClass('secondary')}>Back to sign in</Link>
+        <Link href="/login" className={buttonClass('secondary')}><T>Back to sign in</T></Link>
       </div>
     );
   }
@@ -50,10 +53,10 @@ export function ForgotPasswordForm() {
         <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" inputMode="email" required />
       </Field>
       <Button type="submit" size="lg" className="w-full" busy={pending === 'submit'}>
-        Send reset link
+        <T>Send reset link</T>
       </Button>
       <p className="text-center text-sm text-muted">
-        Remembered it? <Link href="/login" className="font-medium text-brand hover:underline">Sign in</Link>
+        {t('Remembered it?')} <Link href="/login" className="font-medium text-brand hover:underline"><T>Sign in</T></Link>
       </p>
     </form>
   );
@@ -84,7 +87,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <Notice tone="ok" title="Your password has been changed">
           You have been signed out everywhere. Sign in with the new password.
         </Notice>
-        <Link href="/login" className={buttonClass('primary')}>Sign in</Link>
+        <Link href="/login" className={buttonClass('primary')}><T>Sign in</T></Link>
       </div>
     );
   }
@@ -100,7 +103,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <Input type="password" value={repeat} onChange={(event) => setRepeat(event.target.value)} autoComplete="new-password" required minLength={10} />
       </Field>
       <Button type="submit" size="lg" className="w-full" busy={pending === 'submit'}>
-        Change password
+        <T>Change password</T>
       </Button>
     </form>
   );
@@ -145,7 +148,7 @@ export function ChangePasswordForm() {
       <Field label="Repeat new password">
         <Input type="password" value={values.repeat} onChange={set('repeat')} autoComplete="new-password" required minLength={10} />
       </Field>
-      <Button type="submit" busy={pending === 'submit'}>Change password</Button>
+      <Button type="submit" busy={pending === 'submit'}><T>Change password</T></Button>
     </form>
   );
 }

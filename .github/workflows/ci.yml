@@ -1,0 +1,54 @@
+# Checks every push and pull request: types, the interface dictionary, the test suite (against a real
+# PostgreSQL with pgvector) and a production build. Nothing is deployed and no outside service is called:
+# the tests run in offline mode with stand-in servers.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: workforce
+          POSTGRES_PASSWORD: workforce
+          POSTGRES_DB: workforce_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workforce -d workforce_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgres://workforce:workforce@127.0.0.1:5432/workforce_test
+      DATABASE_URL: postgres://workforce:workforce@127.0.0.1:5432/workforce_test
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Interface dictionary (every phrase has an Urdu translation)
+        run: npm run i18n:check -- --strict
+      - name: Tests
+        run: npm test
+      - name: Production build
+        run: npm run build

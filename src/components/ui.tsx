@@ -1,4 +1,8 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { T, TableScroll, TInput, TSelect, TTextarea } from './i18n';
+
+/** Plain text handed to an interface piece is shown in the visitor's language; anything else is left as it is. */
+const tr = (node: ReactNode) => (typeof node === 'string' ? <T>{node}</T> : node);
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
 export { cx };
@@ -26,7 +30,7 @@ export function Button({ variant = 'primary', size = 'md', busy, className, chil
   return (
     <button type={type} className={buttonClass(variant, size, className)} disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
       {busy && <Spinner />}
-      {children}
+      {tr(children)}
     </button>
   );
 }
@@ -46,18 +50,18 @@ const control =
   'w-full rounded-lg border border-line bg-surface px-3 text-[15px] text-ink placeholder:text-faint focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-paper disabled:text-muted';
 
 export function Input({ className, ...rest }: ComponentProps<'input'>) {
-  return <input className={cx(control, 'h-10', className)} {...rest} />;
+  return <TInput className={cx(control, 'h-10', className)} {...rest} />;
 }
 
 export function Textarea({ className, ...rest }: ComponentProps<'textarea'>) {
-  return <textarea className={cx(control, 'py-2 leading-relaxed', className)} {...rest} />;
+  return <TTextarea className={cx(control, 'py-2 leading-relaxed', className)} {...rest} />;
 }
 
 export function Select({ className, children, ...rest }: ComponentProps<'select'>) {
   return (
-    <select className={cx(control, 'h-10 pr-8', className)} {...rest}>
+    <TSelect className={cx(control, 'h-10 pe-8', className)} {...rest}>
       {children}
-    </select>
+    </TSelect>
   );
 }
 
@@ -65,9 +69,9 @@ export function Select({ className, children, ...rest }: ComponentProps<'select'
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <label className={cx('block', className)}>
-      <span className="mb-1.5 block text-sm font-medium text-ink">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-ink">{tr(label)}</span>
       {children}
-      {hint && <span className="mt-1.5 block text-xs leading-relaxed text-muted">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-xs leading-relaxed text-muted">{tr(hint)}</span>}
     </label>
   );
 }
@@ -78,11 +82,11 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
         <span className="h-6 w-11 rounded-full bg-ink/20 transition-colors peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2" />
-        <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+        <span className="absolute start-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 rtl:peer-checked:-translate-x-5" />
       </span>
       <span>
-        <span className="block text-sm font-medium text-ink">{label}</span>
-        {description && <span className="mt-0.5 block text-sm text-muted">{description}</span>}
+        <span className="block text-sm font-medium text-ink">{tr(label)}</span>
+        {description && <span className="mt-0.5 block text-sm text-muted">{tr(description)}</span>}
       </span>
     </label>
   );
@@ -92,7 +96,7 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
 
 export function Card({ className, children, ...rest }: ComponentProps<'div'>) {
   return (
-    <div className={cx('min-w-0 rounded-[14px] border border-line bg-surface', className)} {...rest}>
+    <div className={cx('min-w-0 rounded-[14px] border border-line bg-surface shadow-[0_1px_2px_rgba(21,23,28,0.03)]', className)} {...rest}>
       {children}
     </div>
   );
@@ -102,8 +106,8 @@ export function CardHeader({ title, description, action }: { title: ReactNode; d
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-soft px-5 py-4">
       <div className="min-w-0">
-        <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
-        {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+        <h2 className="text-base font-semibold tracking-tight text-ink">{tr(title)}</h2>
+        {description && <p className="mt-0.5 text-sm text-muted">{tr(description)}</p>}
       </div>
       {action}
     </div>
@@ -114,9 +118,9 @@ export function PageHeader({ eyebrow, title, description, action }: { eyebrow?: 
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-2xl">
-        {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">{title}</h1>
-        {description && <p className="mt-1.5 text-[15px] text-muted">{description}</p>}
+        {eyebrow && <p className="eyebrow mb-1.5">{tr(eyebrow)}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">{tr(title)}</h1>
+        {description && <p className="mt-1.5 text-[15px] text-muted">{tr(description)}</p>}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </header>
@@ -136,7 +140,7 @@ export function Badge({ tone = 'neutral', children, dot }: { tone?: Tone; childr
   return (
     <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium', tones[tone])}>
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />}
-      {children}
+      {tr(children)}
     </span>
   );
 }
@@ -168,8 +172,8 @@ const noticeTones = {
 export function Notice({ tone = 'info', title, children, className }: { tone?: keyof typeof noticeTones; title?: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div role={tone === 'danger' ? 'alert' : 'status'} className={cx('rounded-lg border px-4 py-3 text-sm', noticeTones[tone], className)}>
-      {title && <p className="font-semibold">{title}</p>}
-      {children && <div className={cx(title ? 'mt-0.5' : '', 'text-ink-soft')}>{children}</div>}
+      {title && <p className="font-semibold">{tr(title)}</p>}
+      {children && <div className={cx(title ? 'mt-0.5' : '', 'text-ink-soft')}>{tr(children)}</div>}
     </div>
   );
 }
@@ -180,8 +184,8 @@ export function EmptyState({ title, children, action }: { title: string; childre
       <div className="mb-4 grid h-12 w-12 place-items-center rounded-xl border border-dashed border-ink/25 text-faint" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </div>
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
-      {children && <p className="mt-1 max-w-md text-sm text-muted">{children}</p>}
+      <h3 className="text-base font-semibold text-ink">{tr(title)}</h3>
+      {children && <p className="mt-1 max-w-md text-sm text-muted">{tr(children)}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -216,12 +220,10 @@ export function Avatar({ name, department, size = 'md' }: { name: string; depart
 
 export function Table({ children }: { children: ReactNode }) {
   return (
-    // "relative" keeps visually-hidden labels inside cells clipped by this scroller; without it they
-    // are positioned against the page and make the whole page scroll sideways on a phone.
-    <div className="relative overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm [&_td]:px-5 [&_td]:py-3 [&_th]:px-5 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted [&_tbody_tr]:border-t [&_tbody_tr]:border-line-soft">
+    <TableScroll>
+      <table className="w-full min-w-[640px] text-start text-sm [&_td]:px-5 [&_td]:py-3 [&_th]:px-5 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted [&_tbody_tr]:border-t [&_tbody_tr]:border-line-soft">
         {children}
       </table>
-    </div>
+    </TableScroll>
   );
 }

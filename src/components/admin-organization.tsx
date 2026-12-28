@@ -1,5 +1,6 @@
 'use client';
 
+import { T, useLocale, useT } from './i18n';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api-client';
@@ -22,6 +23,8 @@ function nextMonth() {
 
 export function AdminOrganization({ organization, invoices, plans, hasPaymentInstructions }: { organization: Organization; invoices: Invoice[]; plans: Record<string, Plan>; hasPaymentInstructions: boolean }) {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const { run, error, isPending } = useAction();
   const [done, setDone] = useState('');
   const [billing, setBilling] = useState({ plan: organization.plan, planStatus: organization.planStatus, paidUntil: organization.paidUntil });
@@ -42,22 +45,22 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
 
   const saveBilling = (event: FormEvent) => {
     event.preventDefault();
-    return act('billing', 'Plan and payment status saved.', () => api('PATCH', `/admin/organizations/${organization.id}`, { plan: billing.plan, planStatus: billing.planStatus, paidUntil: billing.paidUntil || null }));
+    return act('billing', t('Plan and payment status saved.'), () => api('PATCH', `/admin/organizations/${organization.id}`, { plan: billing.plan, planStatus: billing.planStatus, paidUntil: billing.paidUntil || null }));
   };
   const suspend = async (event: FormEvent) => {
     event.preventDefault();
-    if (!window.confirm(`Suspend ${organization.name}? Its members will not be able to use the product, its website chat stops and incoming WhatsApp messages are not answered.`)) return;
-    if (await act('suspend', 'The organization is suspended.', () => api('POST', `/admin/organizations/${organization.id}/suspend`, { reason }))) setReason('');
+    if (!window.confirm(t('Suspend {name}? Its members will not be able to use the product, its website chat stops and incoming WhatsApp messages are not answered.', { name: organization.name }))) return;
+    if (await act('suspend', t('The organization is suspended.'), () => api('POST', `/admin/organizations/${organization.id}/suspend`, { reason }))) setReason('');
   };
   const createInvoice = async (event: FormEvent) => {
     event.preventDefault();
-    const ok = await act('invoice', 'Invoice created. The organization can see it under Usage & plan.', () => api('POST', `/admin/organizations/${organization.id}/invoices`, { ...invoice, amount: Number(invoice.amount) }));
+    const ok = await act('invoice', t('Invoice created. The organization can see it under Usage & plan.'), () => api('POST', `/admin/organizations/${organization.id}/invoices`, { ...invoice, amount: Number(invoice.amount) }));
     if (ok) setInvoice({ ...invoice, amount: '', note: '' });
   };
   const markPaid = async (event: FormEvent) => {
     event.preventDefault();
     if (!paying) return;
-    if (await act('paid', 'Payment recorded. The plan is active until the end of the invoice period.', () => api('POST', `/admin/invoices/${paying}/paid`, payment))) setPaying(null);
+    if (await act('paid', t('Payment recorded. The plan is active until the end of the invoice period.'), () => api('POST', `/admin/invoices/${paying}/paid`, payment))) setPaying(null);
   };
 
   return (
@@ -67,13 +70,13 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Plan and payment status" description={organization.requestedPlan ? `This organization asked for ${plans[organization.requestedPlan]?.name ?? organization.requestedPlan}.` : 'Changes apply immediately and are written to both audit logs.'} />
+          <CardHeader title="Plan and payment status" description={organization.requestedPlan ? t('This organization asked for {plan}.', { plan: t(plans[organization.requestedPlan]?.name ?? organization.requestedPlan) }) : t('Changes apply immediately and are written to both audit logs.')} />
           <form onSubmit={saveBilling} className="grid gap-4 p-5 sm:grid-cols-2">
             <Field label="Plan" className="sm:col-span-2">
               <Select value={billing.plan} onChange={(event) => setBilling({ ...billing, plan: event.target.value })}>
                 {Object.entries(plans).map(([id, plan]) => (
                   <option key={id} value={id}>
-                    {plan.name} — {plan.employees} AI employees, {plan.monthlyRequests.toLocaleString('en')} replies a month
+                    {t('{plan} — {employees} AI employees, {replies} replies a month', { plan: t(plan.name), employees: plan.employees, replies: plan.monthlyRequests.toLocaleString('en') })}
                   </option>
                 ))}
               </Select>
@@ -92,21 +95,21 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
             </Field>
             <div className="sm:col-span-2">
               <Button type="submit" busy={isPending('billing')}>
-                Save plan
+                <T>Save plan</T>
               </Button>
-              <p className="mt-2 text-xs text-muted">“Past due” and “Cancelled” only show a notice to the organization. Nothing is switched off unless you suspend it.</p>
+              <p className="mt-2 text-xs text-muted"><T>“Past due” and “Cancelled” only show a notice to the organization. Nothing is switched off unless you suspend it.</T></p>
             </div>
           </form>
         </Card>
 
         <Card>
-          <CardHeader title={organization.suspended ? 'Suspended' : 'Suspend'} description={organization.suspended ? 'Members can sign in but cannot use anything except exporting their data.' : 'Stops the product for this organization without deleting anything.'} />
+          <CardHeader title={organization.suspended ? t('Suspended') : t('Suspend')} description={organization.suspended ? t('Members can sign in but cannot use anything except exporting their data.') : t('Stops the product for this organization without deleting anything.')} />
           <div className="p-5">
             {organization.suspended ? (
               <>
-                <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">Reason shown to the organization: {organization.suspendedReason || '—'}</p>
-                <Button className="mt-4" busy={isPending('reactivate')} onClick={() => act('reactivate', 'The organization is active again.', () => api('POST', `/admin/organizations/${organization.id}/reactivate`, {}))}>
-                  Reactivate
+                <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t('Reason shown to the organization: {reason}', { reason: organization.suspendedReason || '—' })}</p>
+                <Button className="mt-4" busy={isPending('reactivate')} onClick={() => act('reactivate', t('The organization is active again.'), () => api('POST', `/admin/organizations/${organization.id}/reactivate`, {}))}>
+                  <T>Reactivate</T>
                 </Button>
               </>
             ) : (
@@ -115,7 +118,7 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
                   <Textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} required minLength={3} />
                 </Field>
                 <Button type="submit" variant="danger" busy={isPending('suspend')} disabled={reason.trim().length < 3}>
-                  Suspend organization
+                  <T>Suspend organization</T>
                 </Button>
               </form>
             )}
@@ -137,7 +140,7 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
             <Select value={invoice.plan} onChange={(event) => setInvoice({ ...invoice, plan: event.target.value })}>
               {Object.entries(plans).map(([id, plan]) => (
                 <option key={id} value={id}>
-                  {plan.name} (list price ${plan.priceUsd}/month)
+                  {t('{plan} (list price ${price}/month)', { plan: t(plan.name), price: plan.priceUsd })}
                 </option>
               ))}
             </Select>
@@ -162,7 +165,7 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
           </Field>
           <div className="flex items-end sm:col-span-2">
             <Button type="submit" busy={isPending('invoice')} disabled={!Number(invoice.amount)}>
-              Create invoice
+              <T>Create invoice</T>
             </Button>
           </div>
         </form>
@@ -172,10 +175,10 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
           <Table>
             <thead>
               <tr>
-                <th>Number</th>
-                <th>Plan and period</th>
-                <th className="text-right">Amount</th>
-                <th>Status</th>
+                <th><T>Number</T></th>
+                <th><T>Plan and period</T></th>
+                <th className="text-end"><T>Amount</T></th>
+                <th><T>Status</T></th>
                 <th />
               </tr>
             </thead>
@@ -184,34 +187,34 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
                 <tr key={item.id} data-invoice={item.number}>
                   <td className="whitespace-nowrap font-medium">{item.number}</td>
                   <td className="text-sm">
-                    {plans[item.plan]?.name ?? item.plan}
+                    {t(plans[item.plan]?.name ?? item.plan)}
                     <span className="block text-xs text-muted">
-                      {formatDay(item.periodStart)} – {formatDay(item.periodEnd)}
+                      {formatDay(item.periodStart, locale)} – {formatDay(item.periodEnd, locale)}
                     </span>
                     {item.note && <span className="block text-xs text-muted">{item.note}</span>}
                   </td>
-                  <td className="whitespace-nowrap text-right tabular-nums">{formatMoney(item.amountMinor, item.currency)}</td>
+                  <td className="whitespace-nowrap text-end tabular-nums">{formatMoney(item.amountMinor, item.currency)}</td>
                   <td className="text-sm">
-                    {item.status === 'paid' ? <Badge tone="ok">Paid</Badge> : item.status === 'void' ? <Badge>Cancelled</Badge> : <Badge tone="warn">Unpaid</Badge>}
+                    {item.status === 'paid' ? <Badge tone="ok"><T>Paid</T></Badge> : item.status === 'void' ? <Badge><T>Cancelled</T></Badge> : <Badge tone="warn"><T>Unpaid</T></Badge>}
                     {item.paidAt && (
                       <span className="mt-1 block text-xs text-muted">
-                        {formatDay(item.paidAt)} · {item.paymentMethod}
+                        {formatDay(item.paidAt, locale)} · {item.paymentMethod}
                       </span>
                     )}
                   </td>
-                  <td className="text-right">
+                  <td className="text-end">
                     {item.status === 'due' && (
                       <span className="inline-flex flex-wrap justify-end gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setPaying(paying === item.id ? null : item.id)} aria-expanded={paying === item.id}>
-                          Record payment
+                          <T>Record payment</T>
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
                           busy={isPending(`void-${item.id}`)}
-                          onClick={() => window.confirm(`Cancel invoice ${item.number}?`) && act(`void-${item.id}`, 'Invoice cancelled.', () => api('POST', `/admin/invoices/${item.id}/void`, {}))}
+                          onClick={() => window.confirm(t('Cancel invoice {number}?', { number: item.number })) && act(`void-${item.id}`, t('Invoice cancelled.'), () => api('POST', `/admin/invoices/${item.id}/void`, {}))}
                         >
-                          Cancel
+                          <T>Cancel</T>
                         </Button>
                       </span>
                     )}
@@ -231,7 +234,7 @@ export function AdminOrganization({ organization, invoices, plans, hasPaymentIns
             </Field>
             <div className="flex items-end">
               <Button type="submit" busy={isPending('paid')}>
-                Mark {invoices.find((item) => item.id === paying)?.number} as paid
+                {t('Mark {number} as paid', { number: invoices.find((item) => item.id === paying)?.number ?? '' })}
               </Button>
             </div>
           </form>

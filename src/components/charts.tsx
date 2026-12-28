@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useLocale, useT } from './i18n';
 
 /** Rounds a maximum up to a clean axis top (0 / 2 / 4, 0 / 5 / 10, 0 / 50 / 100 …) so ticks are whole numbers. */
 export function niceMax(value: number): number {
@@ -18,6 +19,8 @@ const dayLabel = (date: string, withYear = false) =>
  * plotted); the hover tooltip and the table underneath carry the exact numbers.
  */
 export function DailyColumns({ data, label, unit }: { data: Array<{ date: string; value: number }>; label: string; unit: [string, string] }) {
+  const t = useT();
+  const locale = useLocale();
   const [active, setActive] = useState<number | null>(null);
   // Drawn at the real pixel width, so axis text stays the same readable size on a phone and on a desktop.
   const frame = useRef<HTMLElement>(null);
@@ -47,8 +50,8 @@ export function DailyColumns({ data, label, unit }: { data: Array<{ date: string
   const shown = active === null ? null : data[active];
 
   return (
-    <figure className="relative" data-chart={label} ref={frame}>
-      <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full" role="img" aria-label={`${label}: ${total.toLocaleString('en')} ${total === 1 ? unit[0] : unit[1]} from ${dayLabel(data[0].date)} to ${dayLabel(data[data.length - 1].date)}. The table below has each day.`} onMouseLeave={() => setActive(null)}>
+    <figure className="relative" data-chart={label} ref={frame} dir="ltr">
+      <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full" role="img" aria-label={t('{label}: {total} {unit} from {from} to {to}. The table below has each day.', { label: t(label), total: total.toLocaleString('en'), unit: t(total === 1 ? unit[0] : unit[1]), from: dayLabel(data[0].date), to: dayLabel(data[data.length - 1].date) })} onMouseLeave={() => setActive(null)}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line x1={pad.left} x2={width - pad.right} y1={y(tick)} y2={y(tick)} stroke="var(--color-line-soft)" strokeWidth={1} />
@@ -87,8 +90,9 @@ export function DailyColumns({ data, label, unit }: { data: Array<{ date: string
           className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-md"
           style={{ left: `${Math.min(88, Math.max(12, ((pad.left + active * band + band / 2) / width) * 100))}%` }}
           role="status"
+          dir={locale === 'ur' ? 'rtl' : undefined}
         >
-          <span className="font-semibold tabular-nums">{shown.value.toLocaleString('en')}</span> {shown.value === 1 ? unit[0] : unit[1]} · <span className="text-muted">{dayLabel(shown.date, true)}</span>
+          <span className="font-semibold tabular-nums">{shown.value.toLocaleString('en')}</span> {t(shown.value === 1 ? unit[0] : unit[1])} · <span className="text-muted">{dayLabel(shown.date, true)}</span>
         </div>
       )}
     </figure>
@@ -97,19 +101,20 @@ export function DailyColumns({ data, label, unit }: { data: Array<{ date: string
 
 /** Named rows compared by size: one hue, bars from a shared baseline, the count at the end of each row. */
 export function RankedBars({ rows, empty }: { rows: Array<{ label: string; value: number; note?: string }>; empty: string }) {
+  const t = useT();
   const total = rows.reduce((sum, row) => sum + row.value, 0);
   const max = Math.max(...rows.map((row) => row.value), 1);
-  if (total === 0) return <p className="px-5 py-8 text-center text-sm text-muted">{empty}</p>;
+  if (total === 0) return <p className="px-5 py-8 text-center text-sm text-muted">{t(empty)}</p>;
   return (
     <ul className="space-y-3 p-5">
       {rows.map((row) => {
         const share = Math.round((row.value / total) * 100);
         return (
-          <li key={row.label} title={`${row.label}: ${row.value.toLocaleString('en')} (${share}% of ${total.toLocaleString('en')})`}>
+          <li key={row.label} title={t('{label}: {value} ({percent}% of {total})', { label: t(row.label), value: row.value.toLocaleString('en'), percent: share, total: total.toLocaleString('en') })}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="min-w-0">
-                {row.label}
-                {row.note && <span className="block text-xs text-muted">{row.note}</span>}
+                {t(row.label)}
+                {row.note && <span className="block text-xs text-muted">{t(row.note)}</span>}
               </span>
               <span className="shrink-0 tabular-nums">
                 <span className="font-semibold">{row.value.toLocaleString('en')}</span> <span className="text-xs text-muted">{share}%</span>

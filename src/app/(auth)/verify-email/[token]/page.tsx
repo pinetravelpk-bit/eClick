@@ -1,3 +1,4 @@
+import { T } from '@/components/i18n';
 import type { Metadata } from 'next';
 import { ConfirmEmail } from '@/components/account-security';
 
@@ -7,8 +8,8 @@ export default async function VerifyEmailPage({ params }: { params: Promise<{ to
   const { token } = await params;
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight">Confirm your email address</h1>
-      <p className="mb-6 mt-2 text-muted">One click confirms that this address belongs to you.</p>
+      <h1 className="text-3xl font-semibold tracking-tight"><T>Confirm your email address</T></h1>
+      <p className="mb-6 mt-2 text-muted"><T>One click confirms that this address belongs to you.</T></p>
       <ConfirmEmail token={token} />
     </>
   );

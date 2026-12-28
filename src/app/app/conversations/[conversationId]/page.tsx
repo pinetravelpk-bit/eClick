@@ -1,3 +1,4 @@
+import { T } from '@/components/i18n';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -6,6 +7,7 @@ import { MessageBubble } from '@/components/messages';
 import { Badge, Card, Notice, StatusBadge } from '@/components/ui';
 import { requireSession } from '@/lib/page-session';
 import { formatDateTime } from '@/lib/format';
+import { getLocale, getT } from '@/lib/i18n-server';
 import { can } from '@/server/auth/rbac';
 import { getConversation, listMessages } from '@/server/conversations';
 
@@ -18,25 +20,29 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   const conversation = await getConversation(session.orgId, conversationId).catch(() => null);
   if (!conversation) notFound();
   const messages = await listMessages(session.orgId, conversationId);
+  const t = await getT();
+  const locale = await getLocale();
+  // The employee's name is a link inside the sentence: translate the sentence whole, then put the link where {agent} stands.
+  const [beforeAgent, afterAgent = ''] = t('With {agent} · started {date}', { date: formatDateTime(conversation.createdAt, session.timezone, locale) }).split('{agent}');
 
   return (
     <>
       <p className="mb-2 text-sm text-muted">
-        <Link href="/app/conversations" className="hover:text-brand">Conversations</Link> <span aria-hidden="true">/</span>
+        <Link href="/app/conversations" className="hover:text-brand"><T>Conversations</T></Link> <span aria-hidden="true">/</span>
       </p>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">{conversation.title}</h1>
-        {conversation.channel === 'sandbox' && <Badge>Sandbox</Badge>}
-        {conversation.channel === 'widget' && <Badge tone="brand">Website</Badge>}
-                    {conversation.channel === 'whatsapp' && <Badge tone="ok">WhatsApp</Badge>}
+        <h1 dir="auto" className="keep-side min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">{conversation.title}</h1>
+        {conversation.channel === 'sandbox' && <Badge><T>Sandbox</T></Badge>}
+        {conversation.channel === 'widget' && <Badge tone="brand"><T>Website</T></Badge>}
+                    {conversation.channel === 'whatsapp' && <Badge tone="ok"><T>WhatsApp</T></Badge>}
         <StatusBadge status={conversation.status} />
       </div>
       <p className="mb-4 text-sm text-muted">
-        With <Link href={`/app/employees/${conversation.agentId}`} className="font-medium text-ink hover:text-brand">{conversation.agentName}</Link> · started {formatDateTime(conversation.createdAt, session.timezone)}
+        {beforeAgent}<Link href={`/app/employees/${conversation.agentId}`} className="font-medium text-ink hover:text-brand">{conversation.agentName}</Link>{afterAgent}
       </p>
       {conversation.channel === 'widget' && (
         <p className="mb-4 text-sm text-muted">
-          Started by an anonymous visitor on your website. {conversation.status === 'closed' ? '' : 'New messages appear here on their own.'}
+          <T>Started by an anonymous visitor on your website.</T> {conversation.status === 'closed' ? '' : t('New messages appear here on their own.')}
         </p>
       )}
       {conversation.channel === 'whatsapp' && (

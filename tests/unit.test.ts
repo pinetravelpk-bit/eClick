@@ -131,6 +131,43 @@ describe('rule-based tool proposals', () => {
     expect(parseDateTime('2031-13-45 10:00', tz)).toBeNull();
   });
 
+  it('understands Roman Urdu and Urdu script', () => {
+    const now = new Date('2031-05-19T10:00:00Z'); // 3pm on 19 May in Karachi
+    // Day words with "baje": a named part of the day decides morning or afternoon.
+    expect(parseDateTime('kal shaam 5 baje', tz, now)?.startsAt.toISOString()).toBe('2031-05-20T12:00:00.000Z');
+    expect(parseDateTime('aaj raat 8:30 baje', tz, now)?.startsAt.toISOString()).toBe('2031-05-19T15:30:00.000Z');
+    expect(parseDateTime('parson subah 10 baje', tz, now)?.startsAt.toISOString()).toBe('2031-05-21T05:00:00.000Z');
+    expect(parseDateTime('کل شام 5 بجے', tz, now)?.startsAt.toISOString()).toBe('2031-05-20T12:00:00.000Z');
+    expect(parseDateTime('کل صبح ۱۰ بجے', tz, now)?.startsAt.toISOString()).toBe('2031-05-20T05:00:00.000Z');
+    expect(parseDateTime('kal 3pm', tz, now)?.startsAt.toISOString()).toBe('2031-05-20T10:00:00.000Z');
+    // With no part of the day, 1-7 is read as afternoon and 8-11 as morning.
+    expect(parseDateTime('kal 3 baje', tz, now)?.startsAt.toISOString()).toBe('2031-05-20T10:00:00.000Z');
+    expect(parseDateTime('kal 10 baje', tz, now)?.startsAt.toISOString()).toBe('2031-05-20T05:00:00.000Z');
+    expect(parseDateTime('kal 25 baje', tz, now)).toBeNull();
+    expect(parseDateTime('kal aana hai', tz, now)).toBeNull();
+
+    const roman = proposeTools('Mera naam Ali Khan hai, number 0300 1234567. Kal shaam 5 baje appointment chahiye', allTools, tz, now);
+    expect(roman.proposals.map((p) => p.tool)).toEqual(['capture_lead', 'request_appointment']);
+    expect(roman.proposals[0].input).toMatchObject({ name: 'Ali Khan', phone: '0300 1234567' });
+    expect(roman.proposals[1].input).toMatchObject({ person: 'Ali Khan', startsAt: '2031-05-20T12:00:00.000Z' });
+
+    const urdu = proposeTools('میرا نام سارہ خان ہے، کل شام 5 بجے ملاقات کا وقت چاہیے', allTools, tz, now);
+    expect(urdu.proposals.map((p) => p.tool)).toEqual(['request_appointment']);
+    expect(urdu.proposals[0].input).toMatchObject({ person: 'سارہ خان', startsAt: '2031-05-20T12:00:00.000Z' });
+
+    expect(proposeTools('mulaqat ka time chahiye', allTools, tz).missing).toEqual(['appointment_time']);
+    for (const text of ['Mujhe kisi insaan se baat karni hai', 'agent se baat karwa dein', 'mujhe call back kar dein', 'مجھے کسی انسان سے بات کرنی ہے', 'براہ کرم مجھے کال کریں'])
+      expect(proposeTools(text, allTools, tz).proposals, text).toEqual([{ tool: 'request_handover', input: { reason: 'The customer asked for a person' } }]);
+    // Ordinary questions and statements ask for nobody and book nothing.
+    for (const text of ['Nashta kab milta hai', 'ناشتہ کب ملتا ہے', 'Aap ki team bohat achi hai', 'kal main ne call ki thi'])
+      expect(proposeTools(text, allTools, tz), text).toEqual({ proposals: [], missing: [] });
+
+    expect(looksLikeQuestion('nashta kab milta hai')).toBe(true);
+    expect(looksLikeQuestion('کمرے کا کرایہ کتنا ہے')).toBe(true);
+    expect(looksLikeQuestion('mera naam Ali hai')).toBe(false);
+    expect(looksLikeQuestion('میرا نام علی ہے')).toBe(false);
+  });
+
   it('handles daylight saving time', () => {
     expect(zonedTimeToUtc(2031, 7, 1, 9, 0, 'Europe/London').toISOString()).toBe('2031-07-01T08:00:00.000Z');
     expect(zonedTimeToUtc(2031, 1, 15, 9, 0, 'Europe/London').toISOString()).toBe('2031-01-15T09:00:00.000Z');

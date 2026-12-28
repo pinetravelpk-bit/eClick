@@ -1,3 +1,5 @@
+import { ApiError } from '../../errors';
+import { health, metricsAllowed, metricsText } from '../../ops';
 import { z } from 'zod';
 import { ROLES, type Role } from '../../auth/rbac';
 import { changePassword, confirmPasswordReset, createMemberResetLink, describeReset, requestPasswordReset } from '../../auth/reset';
@@ -54,7 +56,14 @@ const email = z.string().trim().toLowerCase().email('Enter a valid email address
 const password = z.string().min(10, 'Use a password of at least 10 characters').max(128);
 const role = z.enum(ROLES);
 
-publicRoute('GET', '/health', {}, () => ({ ok: true, aiProvider: config.aiProvider, embeddings: config.embeddingsProvider, queue: config.queueMode }));
+publicRoute('GET', '/health', {}, () => health());
+
+// For a monitoring system, not for people: needs the METRICS_TOKEN the operator set; without one it does not exist.
+publicRoute('GET', '/metrics', {}, async ({ req, ip }) => {
+  rateLimit(`metrics:${ip}`, 60);
+  if (!metricsAllowed(req.headers.get('authorization'))) throw new ApiError(404, 'not_found', 'Endpoint not found');
+  return new Response(await metricsText(), { headers: { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8', 'Cache-Control': 'no-store' } });
+});
 
 publicRoute(
   'POST',

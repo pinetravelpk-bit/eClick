@@ -1,11 +1,12 @@
 'use client';
 
+import { Ago, T, useT } from './i18n';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
 import { api } from '@/lib/api-client';
-import { plural, timeAgo, titleCase } from '@/lib/format';
+import { titleCase } from '@/lib/format';
 import { useAction } from '@/lib/use-action';
 import { LeadMessage } from './channel-manager';
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Notice, Select, StatusBadge, Table, Textarea } from './ui';
@@ -28,6 +29,7 @@ const empty = { name: '', email: '', phone: '', requirement: '', consent: false 
 
 export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { leads: Lead[]; stages: readonly string[]; canWrite: boolean; canSend: boolean; channels: Array<'email' | 'whatsapp' | 'sms'> }) {
   const router = useRouter();
+  const t = useT();
   const { run, error, isPending } = useAction();
   const [form, setForm] = useState(empty);
   const [open, setOpen] = useState(false);
@@ -57,7 +59,7 @@ export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { lead
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {stages.map((stage) => (
           <div key={stage} className="rounded-xl border border-line bg-surface px-4 py-3">
-            <p className="text-xs font-medium text-muted">{titleCase(stage)}</p>
+            <p className="text-xs font-medium text-muted">{t(titleCase(stage))}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{leads.filter((lead) => lead.stage === stage).length}</p>
           </div>
         ))}
@@ -70,7 +72,7 @@ export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { lead
             description="Leads captured by employees in live chats appear here automatically."
             action={
               <Button variant="secondary" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
-                {open ? 'Close' : 'Add manually'}
+                {open ? t('Close') : t('Add manually')}
               </Button>
             }
           />
@@ -90,13 +92,13 @@ export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { lead
               </Field>
               <label className="flex items-start gap-2 text-sm sm:col-span-3">
                 <input type="checkbox" checked={form.consent} onChange={(event) => setForm({ ...form, consent: event.target.checked })} className="mt-0.5 size-4 accent-brand" />
-                <span>This person agreed to be contacted about their enquiry.</span>
+                <span><T>This person agreed to be contacted about their enquiry.</T></span>
               </label>
               <div className="sm:col-span-3">
                 <Button type="submit" busy={isPending('add')} disabled={!form.name.trim() || (!form.email.trim() && !form.phone.trim())}>
-                  Save lead
+                  <T>Save lead</T>
                 </Button>
-                <span className="ml-3 text-xs text-muted">An email or phone number is required.</span>
+                <span className="ms-3 text-xs text-muted"><T>An email or phone number is required.</T></span>
               </div>
             </form>
           )}
@@ -104,17 +106,17 @@ export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { lead
       )}
 
       <Card>
-        <CardHeader title="All leads" description={leads.length ? plural(leads.length, 'lead') : undefined} />
+        <CardHeader title="All leads" description={leads.length ? t(leads.length === 1 ? '{n} lead' : '{n} leads', { n: leads.length.toLocaleString('en') }) : undefined} />
         {leads.length === 0 ? (
           <EmptyState title="No leads yet">When a visitor shares contact details in a live conversation, the employee saves them here.</EmptyState>
         ) : (
           <Table>
             <thead>
               <tr>
-                <th>Contact</th>
-                <th>Requirement</th>
-                <th>Source</th>
-                <th>Stage</th>
+                <th><T>Contact</T></th>
+                <th><T>Requirement</T></th>
+                <th><T>Source</T></th>
+                <th><T>Stage</T></th>
               </tr>
             </thead>
             <tbody>
@@ -123,14 +125,14 @@ export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { lead
                 <tr>
                   <td>
                     <p className="font-medium">{lead.name}</p>
-                    <p className="text-xs text-muted">{[lead.email, lead.phone].filter(Boolean).join(' · ') || 'No contact details'}</p>
+                    <p className="text-xs text-muted">{[lead.email, lead.phone].filter(Boolean).join(' · ') || t('No contact details')}</p>
                     <p className="mt-1 flex flex-wrap gap-1">
-                      {lead.leadCount > 1 && <Badge>{lead.leadCount} enquiries</Badge>}
-                      {!lead.consent && <Badge tone="warn">No contact consent recorded</Badge>}
+                      {lead.leadCount > 1 && <Badge>{t('{n} enquiries', { n: lead.leadCount })}</Badge>}
+                      {!lead.consent && <Badge tone="warn"><T>No contact consent recorded</T></Badge>}
                     </p>
                     {canSend && (
                       <button type="button" className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline" onClick={() => setWritingTo(writingTo === lead.id ? null : lead.id)} aria-expanded={writingTo === lead.id}>
-                        <Send size={13} aria-hidden="true" /> Write to {lead.name.split(' ')[0]}
+                        <Send size={13} aria-hidden="true" /> {t('Write to {name}', { name: lead.name.split(' ')[0] })}
                       </button>
                     )}
                   </td>
@@ -140,21 +142,21 @@ export function LeadBoard({ leads, stages, canWrite, canSend, channels }: { lead
                   <td className="whitespace-nowrap text-sm">
                     {lead.conversationId ? (
                       <Link href={`/app/conversations/${lead.conversationId}`} className="font-medium text-brand hover:underline">
-                        Chat
+                        <T>Chat</T>
                       </Link>
                     ) : (
-                      titleCase(lead.source)
+                      t(titleCase(lead.source))
                     )}
-                    <p className="text-xs text-muted">{timeAgo(lead.createdAt)}</p>
+                    <p className="text-xs text-muted"><Ago value={lead.createdAt} /></p>
                   </td>
                   <td>
                     {canWrite ? (
                       <label>
-                        <span className="sr-only">Stage for {lead.name}</span>
+                        <span className="sr-only">{t('Stage for {name}', { name: lead.name })}</span>
                         <Select value={lead.stage} disabled={isPending(`stage-${lead.id}`)} onChange={(event) => setStage(lead, event.target.value)} className="h-9 w-36">
                           {stages.map((stage) => (
                             <option key={stage} value={stage}>
-                              {titleCase(stage)}
+                              {t(titleCase(stage))}
                             </option>
                           ))}
                         </Select>

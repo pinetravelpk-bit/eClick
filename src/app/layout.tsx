@@ -1,5 +1,12 @@
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/plus-jakarta-sans/wght.css';
+import '@fontsource-variable/noto-naskh-arabic/wght.css';
+import '@fontsource/noto-nastaliq-urdu/arabic-700.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { I18nProvider } from '@/components/i18n';
+import { dirOf } from '@/lib/i18n';
+import { getLocale } from '@/lib/i18n-server';
 import './globals.css';
 
 const indexable = process.env.SITE_INDEXING_ENABLED === 'true';
@@ -16,10 +23,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#15171c', width: 'device-width', initialScale: 1 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // The interface language comes from a cookie: English unless the visitor chose Urdu.
+  const locale = await getLocale();
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang={locale} dir={dirOf(locale)}>
+      <body>
+        <I18nProvider locale={locale}>{children}</I18nProvider>
+      </body>
     </html>
   );
 }

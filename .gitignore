@@ -6,3 +6,5 @@ node_modules/
 next-env.d.ts
 test-results/
 docs/screenshots/*.png
+backups/
+*.dump

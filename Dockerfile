@@ -1,5 +1,5 @@
 # Workforce AI — web app, worker and migrations share this one image.
-# NOTE: written for the provided docker-compose.yml; see README ("What was not verified").
+# Built and run together with docker-compose.yml on 28 Dec 2026 (see README, "Results").
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1

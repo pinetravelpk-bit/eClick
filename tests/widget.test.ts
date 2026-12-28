@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { getDb, schema } from '../src/server/db/client';
 import { resetRateLimits } from '../src/server/ratelimit';
 import { normalizeOrigin } from '../src/server/widget';
-import { renderWidgetFrame } from '../src/server/widget-frame';
+import { renderWidgetFrame, widgetLocale } from '../src/server/widget-frame';
 import { activeAgent, Client, inviteMember, newTenant } from './helpers';
 
 const SITE = 'https://www.lakeview-hotel.example';
@@ -100,6 +100,24 @@ describe('widget frame', () => {
     expect((await renderWidgetFrame(key)).headers['Content-Security-Policy']).not.toContain(nonce);
     // A colour that is not a plain hex value is ignored rather than written into the page.
     expect((await renderWidgetFrame(key, 'red;}body{display:none')).body).toContain('--accent:#2438d6');
+  });
+
+  it('is shown in Urdu, right to left, when asked or when the visitor\'s browser prefers Urdu', async () => {
+    const { key } = await tenantWithWidget();
+    const english = (await renderWidgetFrame(key)).body;
+    expect(english).toContain('<html lang="en" dir="ltr">');
+    expect(english).toContain('placeholder="Type your message"');
+    const urdu = (await renderWidgetFrame(key, null, 'ur')).body;
+    expect(urdu).toContain('<html lang="ur" dir="rtl">');
+    expect(urdu).toContain('placeholder="اپنا پیغام لکھیں"');
+    expect(urdu).toContain('آپ ایک اے آئی اسسٹنٹ سے بات کر رہے ہیں');
+    expect(urdu).not.toMatch(/https?:\/\//);
+
+    expect(widgetLocale('ur', 'en-US')).toBe('ur');
+    expect(widgetLocale('en', 'ur-PK')).toBe('en');
+    expect(widgetLocale(null, 'ur-PK,ur;q=0.9,en;q=0.8')).toBe('ur');
+    expect(widgetLocale(null, 'en-GB,ur;q=0.5')).toBe('en');
+    expect(widgetLocale('<script>', null)).toBe('en');
   });
 
   it('answers 404 that nobody may frame for an unknown, malformed or switched-off key', async () => {

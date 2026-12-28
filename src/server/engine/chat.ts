@@ -11,7 +11,7 @@ import { createTask } from '../tasks';
 import { describeProposal, executeTool, parseToolInput, TOOLS, type ToolProposal } from '../tools/registry';
 import { assertWithinBudget, recordUsage } from '../usage';
 import { proposeTools, looksLikeQuestion } from './intent';
-import { getChatProvider } from './providers';
+import { getChatProvider, languageOf } from './providers';
 
 /** Who a turn runs for. A signed-in member's session fits; a website visitor has no user. */
 export type ChatContext = { orgId: string; plan: string; timezone: string; userId: string | null };
@@ -125,7 +125,14 @@ export async function runChat(session: ChatContext, request: ChatRequest, emit: 
     actions.push(action);
   }
 
-  const followUps = [...actions.map((action) => actionSentence(action, config.handoverMessage)), ...missing.map(missingSentence)].filter(Boolean);
+  // Reports about actions are written in the customer's language, like the answers.
+  const detected = languageOf(request.message);
+  const language: ReplyLanguage = detected === 'ur' || detected === 'roman' ? detected : 'en';
+  const requested = proposals.find((proposal) => proposal.tool === 'request_appointment')?.input as { startsAt?: string } | undefined;
+  const when = requested?.startsAt
+    ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: session.timezone }).format(new Date(requested.startsAt))
+    : '';
+  const followUps = [...actions.map((action) => actionSentence(action, config.handoverMessage, language, when)), ...missing.map((item) => missingSentence(item, language))].filter(Boolean);
   if (followUps.length) {
     const extra = (parts.length ? '\n\n' : '') + followUps.join('\n');
     emit({ type: 'delta', text: extra });
@@ -214,8 +221,56 @@ async function handleProposal(
   }
 }
 
+type ReplyLanguage = 'en' | 'ur' | 'roman';
+
+const ACTION_TEXT = {
+  ur: {
+    simLead: 'براہِ راست گفتگو میں یہ تفصیلات ٹیم کے لیے محفوظ ہو جاتیں۔ یہ آزمائشی گفتگو ہے، اس لیے کچھ محفوظ نہیں ہوا۔',
+    simAppointment: 'براہِ راست گفتگو میں اپائنٹمنٹ کی یہ درخواست ٹیم کو بھیج دی جاتی۔ یہ آزمائشی گفتگو ہے، اس لیے کچھ درج نہیں ہوا۔',
+    simHandover: 'براہِ راست گفتگو میں یہ بات ٹیم کے رکن کے سپرد کر دی جاتی۔ یہ آزمائشی گفتگو ہے، اس لیے کچھ نہیں بدلا۔',
+    failedAppointment: 'اس وقت کے لیے اپائنٹمنٹ کی درخواست درج نہیں ہو سکی۔ براہِ کرم اوقاتِ کار کے اندر کوئی اور وقت بتائیں، یا ٹیم کا رکن آپ کی مدد کر سکتا ہے۔',
+    failed: 'میں یہ ابھی درج نہیں کر سکا۔ ٹیم کا رکن آپ کی مدد کر سکتا ہے۔',
+    freeTimes: 'اگلے دستیاب اوقات: ',
+    reviewAppointment: 'میں نے آپ کی اپائنٹمنٹ کی درخواست ٹیم کو بھیج دی ہے۔ یہ ابھی بک نہیں ہوئی — ٹیم کا رکن اسے دیکھے گا۔',
+    review: 'میں نے آپ کی تفصیلات جائزے کے لیے ٹیم کو بھیج دی ہیں۔',
+    lead: 'میں نے آپ کی تفصیلات محفوظ کر لی ہیں تاکہ ٹیم آپ سے رابطہ کر سکے۔',
+    appointment: (when: string) => `میں نے آپ کی اپائنٹمنٹ کی درخواست درج کر لی ہے${when ? ` (${when})` : ''}۔ یہ ابھی پکی بکنگ نہیں — ٹیم کا رکن اس کی تصدیق کرے گا۔`,
+    needTime: (example: string) => `اپائنٹمنٹ کی درخواست کے لیے براہِ کرم تاریخ اور وقت بتائیں، مثلاً "کل شام 5 بجے" یا ${example} 14:30۔`,
+    needContact: 'براہِ کرم اپنا ای میل یا فون نمبر بتائیں تاکہ ٹیم آپ سے رابطہ کر سکے۔',
+  },
+  roman: {
+    simLead: 'Live guftagu mein yeh tafseelat team ke liye save ho jatin. Yeh test hai, is liye kuch save nahin hua.',
+    simAppointment: 'Live guftagu mein appointment ki yeh request team ko bhej di jati. Yeh test hai, is liye kuch darj nahin hua.',
+    simHandover: 'Live guftagu mein yeh baat team member ke hawale kar di jati. Yeh test hai, is liye kuch nahin badla.',
+    failedAppointment: 'Is waqt ke liye appointment ki request darj nahin ho saki. Barah-e-karam office timings ke andar koi aur waqt batayein, ya team ka koi member aap ki madad kar sakta hai.',
+    failed: 'Main yeh abhi darj nahin kar saka. Team ka koi member aap ki madad kar sakta hai.',
+    freeTimes: 'Agle dastiyab auqaat: ',
+    reviewAppointment: 'Main ne aap ki appointment ki request team ko bhej di hai. Yeh abhi book nahin hui — team ka member isay dekhega.',
+    review: 'Main ne aap ki tafseelat review ke liye team ko bhej di hain.',
+    lead: 'Main ne aap ki tafseelat save kar li hain taake team aap se rabta kar sake.',
+    appointment: (when: string) => `Main ne aap ki appointment ki request darj kar li hai${when ? ` (${when})` : ''}. Yeh abhi pakki booking nahin — team ka member is ki tasdeeq karega.`,
+    needTime: (example: string) => `Appointment ki request ke liye barah-e-karam tareekh aur waqt batayein, maslan "kal shaam 5 baje" ya ${example} 14:30.`,
+    needContact: 'Barah-e-karam apna email ya phone number batayein taake team aap se rabta kar sake.',
+  },
+} as const;
+
 /** What the customer is told. Success is only stated for an executed-and-verified action. */
-function actionSentence(action: ActionOutcome, handoverMessage: string): string {
+function actionSentence(action: ActionOutcome, handoverMessage: string, language: ReplyLanguage = 'en', when = ''): string {
+  if (language !== 'en') {
+    const text = ACTION_TEXT[language];
+    if (action.outcome === 'simulated') return action.tool === 'capture_lead' ? text.simLead : action.tool === 'request_appointment' ? text.simAppointment : text.simHandover;
+    if (action.outcome === 'failed') {
+      if (action.tool !== 'request_appointment') return text.failed;
+      // The free times the availability check suggests are worth keeping in any language.
+      const free = /The next free times are: (.+?)\.?$/.exec(action.summary)?.[1];
+      return free ? `${text.failedAppointment} ${text.freeTimes}${free}` : text.failedAppointment;
+    }
+    if (action.outcome === 'awaiting_approval') return action.tool === 'request_appointment' ? text.reviewAppointment : text.review;
+    if (action.tool === 'capture_lead') return text.lead;
+    if (action.tool === 'request_appointment') return text.appointment(when);
+    // The handover message is the organization's own wording.
+    return action.tool === 'request_handover' ? handoverMessage : action.summary;
+  }
   if (action.outcome === 'simulated') {
     if (action.tool === 'capture_lead') return 'In a live conversation I would save these details for the team. This is a sandbox test, so nothing was saved.';
     if (action.tool === 'request_appointment') return 'In a live conversation I would pass this appointment request to the team. This is a sandbox test, so nothing was recorded.';
@@ -235,9 +290,10 @@ function actionSentence(action: ActionOutcome, handoverMessage: string): string 
   return action.summary;
 }
 
-function missingSentence(missing: 'appointment_time' | 'contact_details'): string {
+function missingSentence(missing: 'appointment_time' | 'contact_details', language: ReplyLanguage = 'en'): string {
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  if (language !== 'en') return missing === 'appointment_time' ? ACTION_TEXT[language].needTime(tomorrow) : ACTION_TEXT[language].needContact;
   if (missing === 'appointment_time') {
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     return `To request an appointment, please tell me the date and time, for example ${tomorrow} 14:30.`;
   }
   return 'Please share an email address or phone number so the team can follow up.';

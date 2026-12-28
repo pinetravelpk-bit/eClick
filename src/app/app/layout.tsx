@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Shell, type NavKey } from '@/components/shell';
 import { Notice } from '@/components/ui';
+import { getT } from '@/lib/i18n-server';
 import { requireSession } from '@/lib/page-session';
 import { can, ROLE_LABELS, type Permission } from '@/server/auth/rbac';
 import { config } from '@/server/config';
@@ -48,6 +49,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const suspendedReason = session.suspended
     ? ((await getDb().select({ reason: schema.organizations.suspendedReason }).from(schema.organizations).where(eq(schema.organizations.id, session.orgId)).limit(1))[0]?.reason ?? '')
     : '';
+  const t = await getT();
+  const [beforeLink, afterLink = ''] = t(
+    'Nothing has been deleted. While it is suspended, AI employees do not answer, the website chat is off and the screens of this workspace cannot be used. An owner can still {link}. Contact the platform operator to have it reactivated.',
+  ).split('{link}');
 
   return (
     <Shell
@@ -62,13 +67,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       {session.suspended ? (
         <div className="mx-auto max-w-2xl py-10">
           <Notice tone="danger" title="This organization has been suspended by the platform operator">
-            <p>{suspendedReason ? `Reason given: ${suspendedReason}` : 'No reason was given.'}</p>
+            <p>{suspendedReason ? t('Reason given: {reason}', { reason: suspendedReason }) : t('No reason was given.')}</p>
             <p className="mt-2">
-              Nothing has been deleted. While it is suspended, AI employees do not answer, the website chat is off and the screens of this workspace cannot be used. An owner can still{' '}
+              {beforeLink}
               <a href="/api/v1/organizations/current/export" className="font-medium underline">
-                download the organization’s data
+                {t('download the organization’s data')}
               </a>
-              . Contact the platform operator to have it reactivated.
+              {afterLink}
             </p>
           </Notice>
         </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { T, useLocale, useT } from './i18n';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Copy, Mail, MessageCircle, Smartphone } from 'lucide-react';
@@ -51,6 +52,7 @@ function ConnectionCard({
   children?: ReactNode;
 }) {
   const router = useRouter();
+  const t = useT();
   const { run, error, isPending } = useAction();
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(channel.enabled);
@@ -66,7 +68,7 @@ function ConnectionCard({
     const saved = await run('save', () => api('PATCH', `/channels/${channel.provider}`, { enabled, settings, secret: secrets }).then(() => true));
     if (saved) {
       setSecrets({});
-      setNotice({ tone: 'ok', text: enabled ? 'Saved and switched on.' : 'Saved. The connection is switched off.' });
+      setNotice({ tone: 'ok', text: enabled ? t('Saved and switched on.') : t('Saved. The connection is switched off.') });
       router.refresh();
     }
   }
@@ -76,13 +78,13 @@ function ConnectionCard({
     setNotice(null);
     const result = await run('test', () => api<{ status: string; error: string }>('POST', `/channels/${channel.provider}/test`, { to: testTo }));
     if (result) {
-      setNotice(result.status === 'sent' ? { tone: 'ok', text: `The provider accepted the test message for ${testTo}. Check that it arrived.` } : { tone: 'danger', text: `The test message was not sent: ${result.error}` });
+      setNotice(result.status === 'sent' ? { tone: 'ok', text: t('The provider accepted the test message for {to}. Check that it arrived.', { to: testTo }) } : { tone: 'danger', text: t('The test message was not sent: {error}', { error: result.error }) });
       router.refresh();
     }
   }
 
   async function remove() {
-    if (!window.confirm(`Remove the ${title} connection and delete its stored credentials?`)) return;
+    if (!window.confirm(t('Remove the {title} connection and delete its stored credentials?', { title: t(title) }))) return;
     const done = await run('remove', () => api('DELETE', `/channels/${channel.provider}`).then(() => true));
     if (done) {
       setOpen(false);
@@ -98,16 +100,16 @@ function ConnectionCard({
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">{icon}</span>
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
-            {title}
-            {channel.enabled ? <Badge tone="ok" dot>On</Badge> : channel.configured ? <Badge tone="warn">Saved, switched off</Badge> : <Badge>Not connected</Badge>}
+            {t(title)}
+            {channel.enabled ? <Badge tone="ok" dot><T>On</T></Badge> : channel.configured ? <Badge tone="warn"><T>Saved, switched off</T></Badge> : <Badge><T>Not connected</T></Badge>}
           </h2>
-          <p className="mt-1 text-sm text-muted">{description}</p>
-          <p className="mt-1 text-xs text-muted">Cost: {cost}</p>
-          {channel.lastError && <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">Last problem: {channel.lastError}</p>}
+          <p className="mt-1 text-sm text-muted">{typeof description === 'string' ? t(description) : description}</p>
+          <p className="mt-1 text-xs text-muted">{t('Cost: {cost}', { cost: t(cost) })}</p>
+          {channel.lastError && <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">{t('Last problem: {error}', { error: channel.lastError })}</p>}
         </div>
         {canManage && (
           <Button variant="secondary" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? 'Close' : channel.configured ? 'Edit' : 'Connect'}
+            {open ? t('Close') : channel.configured ? t('Edit') : t('Connect')}
           </Button>
         )}
       </div>
@@ -140,11 +142,11 @@ function ConnectionCard({
             </div>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" busy={isPending('save')} disabled={!storageReady}>
-                Save connection
+                <T>Save connection</T>
               </Button>
               {channel.configured && (
                 <Button variant="danger" onClick={remove} busy={isPending('remove')}>
-                  Remove
+                  <T>Remove</T>
                 </Button>
               )}
             </div>
@@ -156,7 +158,7 @@ function ConnectionCard({
                 <Input value={testTo} onChange={(event) => setTestTo(event.target.value)} placeholder={testPlaceholder} maxLength={200} required />
               </Field>
               <Button type="submit" variant="secondary" busy={isPending('test')}>
-                Send a test message
+                <T>Send a test message</T>
               </Button>
             </form>
           )}
@@ -167,6 +169,8 @@ function ConnectionCard({
 }
 
 export function ChannelManager({ channels, outbound, canManage, storageReady, employees, timezone }: { channels: Channel[]; outbound: Outbound[]; canManage: boolean; storageReady: boolean; employees: Array<{ id: string; name: string }>; timezone: string }) {
+  const t = useT();
+  const locale = useLocale();
   const [copied, setCopied] = useState(false);
   const by = (provider: Channel['provider']) => channels.find((item) => item.provider === provider)!;
   const whatsapp = by('whatsapp_cloud');
@@ -217,8 +221,8 @@ export function ChannelManager({ channels, outbound, canManage, storageReady, em
       >
         {whatsapp.hookUrl && (
           <div className="rounded-xl border border-line bg-paper/60 p-4 text-sm">
-            <p className="font-medium">Webhook address for Meta</p>
-            <p className="mt-1 text-muted">In the Meta app, open WhatsApp → Configuration, paste this as the callback URL with your verify token, and subscribe to “messages”. It must be reachable over https.</p>
+            <p className="font-medium"><T>Webhook address for Meta</T></p>
+            <p className="mt-1 text-muted"><T>In the Meta app, open WhatsApp → Configuration, paste this as the callback URL with your verify token, and subscribe to “messages”. It must be reachable over https.</T></p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 break-all rounded-md bg-surface px-2 py-1.5 text-xs" data-hook-url>
                 {whatsapp.hookUrl}
@@ -231,7 +235,7 @@ export function ChannelManager({ channels, outbound, canManage, storageReady, em
                   setCopied(true);
                 }}
               >
-                <Copy size={14} aria-hidden="true" /> {copied ? 'Copied' : 'Copy'}
+                <Copy size={14} aria-hidden="true" /> {copied ? t('Copied') : t('Copy')}
               </Button>
             </div>
           </div>
@@ -259,9 +263,9 @@ export function ChannelManager({ channels, outbound, canManage, storageReady, em
         <div className="flex flex-wrap items-start gap-4 px-5 py-4">
           <div className="min-w-0 flex-1">
             <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
-              Phone calls / voice <Badge>Not built</Badge>
+              {t('Phone calls / voice')} <Badge><T>Not built</T></Badge>
             </h2>
-            <p className="mt-1 text-sm text-muted">Answering phone calls needs a telephony provider and speech services that charge per minute. Nothing in this product makes or answers calls.</p>
+            <p className="mt-1 text-sm text-muted"><T>Answering phone calls needs a telephony provider and speech services that charge per minute. Nothing in this product makes or answers calls.</T></p>
           </div>
         </div>
       </Card>
@@ -274,27 +278,27 @@ export function ChannelManager({ channels, outbound, canManage, storageReady, em
           <Table>
             <thead>
               <tr>
-                <th>When</th>
-                <th>Channel</th>
-                <th>To</th>
-                <th>Message</th>
-                <th>Sent by</th>
-                <th>Result</th>
+                <th><T>When</T></th>
+                <th><T>Channel</T></th>
+                <th><T>To</T></th>
+                <th><T>Message</T></th>
+                <th><T>Sent by</T></th>
+                <th><T>Result</T></th>
               </tr>
             </thead>
             <tbody>
               {outbound.map((item) => (
                 <tr key={item.id}>
-                  <td className="whitespace-nowrap text-sm text-muted">{formatDateTime(item.createdAt, timezone)}</td>
-                  <td className="text-sm">{CHANNEL_LABEL[item.channel as keyof typeof CHANNEL_LABEL] ?? item.channel}</td>
+                  <td className="whitespace-nowrap text-sm text-muted">{formatDateTime(item.createdAt, timezone, locale)}</td>
+                  <td className="text-sm">{t(CHANNEL_LABEL[item.channel as keyof typeof CHANNEL_LABEL] ?? item.channel)}</td>
                   <td className="whitespace-nowrap text-sm">{item.recipient}</td>
                   <td className="max-w-xs text-sm">
                     {item.subject && <p className="font-medium">{item.subject}</p>}
                     <p className="line-clamp-2 text-muted">{item.body}</p>
                   </td>
-                  <td className="text-sm">{item.sentByName ?? (item.automatic ? 'Removed user' : 'AI employee')}</td>
+                  <td className="text-sm">{item.sentByName ?? (item.automatic ? t('Removed user') : t('AI employee'))}</td>
                   <td className="text-sm">
-                    {item.status === 'sent' ? <Badge tone="ok">Accepted</Badge> : <Badge tone="danger">Failed</Badge>}
+                    {item.status === 'sent' ? <Badge tone="ok"><T>Accepted</T></Badge> : <Badge tone="danger"><T>Failed</T></Badge>}
                     {item.error && <p className="mt-1 max-w-56 text-xs text-danger">{item.error}</p>}
                   </td>
                 </tr>
@@ -310,6 +314,7 @@ export function ChannelManager({ channels, outbound, canManage, storageReady, em
 /** A small form for writing to one lead, on a channel that is connected and that the contact has details for. */
 export function LeadMessage({ lead, channels, onClose }: { lead: { id: string; name: string; email: string | null; phone: string | null; consent: boolean }; channels: Array<'email' | 'whatsapp' | 'sms'>; onClose: () => void }) {
   const usable = channels.filter((channel) => (channel === 'email' ? lead.email : lead.phone));
+  const t = useT();
   const { run, error, isPending } = useAction();
   const [channel, setChannel] = useState(usable[0] ?? 'email');
   const [subject, setSubject] = useState('');
@@ -330,9 +335,9 @@ export function LeadMessage({ lead, channels, onClose }: { lead: { id: string; n
   if (!usable.length) {
     return (
       <div className="rounded-xl border border-line bg-paper/60 p-4 text-sm text-muted" data-lead-message>
-        {channels.length === 0 ? 'No channel is connected. An owner or admin can connect email, WhatsApp or SMS under Channels.' : 'This contact has no details for the channels that are connected.'}{' '}
+        {channels.length === 0 ? t('No channel is connected. An owner or admin can connect email, WhatsApp or SMS under Channels.') : t('This contact has no details for the channels that are connected.')}{' '}
         <button type="button" className="font-medium text-brand hover:underline" onClick={onClose}>
-          Close
+          <T>Close</T>
         </button>
       </div>
     );
@@ -340,12 +345,12 @@ export function LeadMessage({ lead, channels, onClose }: { lead: { id: string; n
   return (
     <form onSubmit={send} className="grid gap-3 rounded-xl border border-line bg-paper/60 p-4 sm:grid-cols-[180px_1fr]" data-lead-message>
       {error && <Notice tone="danger" title={error} className="sm:col-span-2" />}
-      {result && <Notice tone={result.status === 'sent' ? 'ok' : 'danger'} title={result.status === 'sent' ? 'The provider accepted the message' : `Not sent: ${result.error}`} className="sm:col-span-2" />}
+      {result && <Notice tone={result.status === 'sent' ? 'ok' : 'danger'} title={result.status === 'sent' ? t('The provider accepted the message') : t('Not sent: {error}', { error: result.error })} className="sm:col-span-2" />}
       <Field label="Send by">
         <Select value={channel} onChange={(event) => setChannel(event.target.value as typeof channel)}>
           {usable.map((item) => (
             <option key={item} value={item}>
-              {CHANNEL_LABEL[item]} — {item === 'email' ? lead.email : lead.phone}
+              {t(CHANNEL_LABEL[item])} — {item === 'email' ? lead.email : lead.phone}
             </option>
           ))}
         </Select>
@@ -355,23 +360,23 @@ export function LeadMessage({ lead, channels, onClose }: { lead: { id: string; n
           <Input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required />
         </Field>
       ) : (
-        <p className="self-end pb-2 text-xs text-muted">{channel === 'whatsapp' ? 'Meta only allows free-text messages within 24 hours of the customer’s last WhatsApp message.' : 'Text messages are charged by your Twilio account.'}</p>
+        <p className="self-end pb-2 text-xs text-muted">{channel === 'whatsapp' ? t('Meta only allows free-text messages within 24 hours of the customer’s last WhatsApp message.') : t('Text messages are charged by your Twilio account.')}</p>
       )}
-      <Field label={`Message to ${lead.name}`} className="sm:col-span-2">
+      <Field label={t('Message to {name}', { name: lead.name })} className="sm:col-span-2">
         <textarea className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-[15px] leading-relaxed focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" rows={4} value={body} onChange={(event) => setBody(event.target.value)} maxLength={channel === 'sms' ? 1600 : 4000} required />
       </Field>
       {!lead.consent && (
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 size-4 accent-brand" />
-          <span>No consent is recorded for this contact. I confirm they asked us to get in touch about this enquiry.</span>
+          <span><T>No consent is recorded for this contact. I confirm they asked us to get in touch about this enquiry.</T></span>
         </label>
       )}
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <Button type="submit" busy={isPending('send')} disabled={!body.trim() || (!lead.consent && !confirmed)}>
-          Send message
+          <T>Send message</T>
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          Close
+          <T>Close</T>
         </Button>
       </div>
     </form>

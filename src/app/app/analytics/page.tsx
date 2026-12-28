@@ -1,8 +1,10 @@
+import { T } from '@/components/i18n';
 import { Download } from 'lucide-react';
 import Link from 'next/link';
 import { DailyColumns, RankedBars } from '@/components/charts';
 import { buttonClass, Card, CardHeader, cx, EmptyState, PageHeader, Table } from '@/components/ui';
 import { formatDateTime, titleCase } from '@/lib/format';
+import { getLocale, getT } from '@/lib/i18n-server';
 import { requireSession } from '@/lib/page-session';
 import { ANALYTICS_RANGES, getAnalytics, REPLY_KIND_LABELS, REPLY_KINDS, type AnalyticsRange } from '@/server/analytics';
 import { APPOINTMENT_STATUSES } from '@/server/appointments';
@@ -24,14 +26,16 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const days = ((ANALYTICS_RANGES as readonly number[]).includes(requested) ? requested : 30) as AnalyticsRange;
   const data = await getAnalytics(session.orgId, session.timezone, days);
   const { totals } = data;
+  const t = await getT();
+  const locale = await getLocale();
 
   const tiles: Array<{ label: string; value: string; note: string }> = [
-    { label: 'Conversations', value: totals.conversations.toLocaleString('en'), note: 'With customers; sandbox tests are not counted' },
-    { label: 'AI replies', value: totals.replies.toLocaleString('en'), note: 'Sent by AI employees' },
-    { label: 'Answered from knowledge', value: totals.answerRate === null ? '—' : `${totals.answerRate}%`, note: totals.questions ? `of ${totals.questions.toLocaleString('en')} replies to questions` : 'No questions yet' },
-    { label: 'Reached a person', value: totals.handovers.toLocaleString('en'), note: 'Handed over or taken over' },
-    { label: 'Leads', value: totals.leads.toLocaleString('en'), note: 'Contact details captured' },
-    { label: 'Appointments', value: totals.appointments.toLocaleString('en'), note: `${totals.appointmentsConfirmed.toLocaleString('en')} confirmed by a person` },
+    { label: 'Conversations', value: totals.conversations.toLocaleString('en'), note: t('With customers; sandbox tests are not counted') },
+    { label: 'AI replies', value: totals.replies.toLocaleString('en'), note: t('Sent by AI employees') },
+    { label: 'Answered from knowledge', value: totals.answerRate === null ? '—' : `${totals.answerRate}%`, note: totals.questions ? t('of {n} replies to questions', { n: totals.questions.toLocaleString('en') }) : t('No questions yet') },
+    { label: 'Reached a person', value: totals.handovers.toLocaleString('en'), note: t('Handed over or taken over') },
+    { label: 'Leads', value: totals.leads.toLocaleString('en'), note: t('Contact details captured') },
+    { label: 'Appointments', value: totals.appointments.toLocaleString('en'), note: t('{n} confirmed by a person', { n: totals.appointmentsConfirmed.toLocaleString('en') }) },
   ];
 
   return (
@@ -39,17 +43,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         eyebrow="Organization"
         title="Analytics"
-        description={`Counted from your own records for the last ${days} days (${session.timezone} days). Nothing is estimated.`}
+        description={t('Counted from your own records for the last {days} days ({timezone} days). Nothing is estimated.', { days, timezone: session.timezone })}
         action={
           <a href={`/api/v1/analytics/export?days=${days}`} className={buttonClass('secondary', 'sm')} download>
-            <Download size={15} aria-hidden="true" /> Download CSV
+            <Download size={15} aria-hidden="true" /> {t('Download CSV')}
           </a>
         }
       />
-      <nav aria-label="Period" className="mb-5 inline-flex rounded-lg border border-line bg-surface p-0.5 text-sm">
+      <nav aria-label={t('Period')} className="mb-5 inline-flex rounded-lg border border-line bg-surface p-0.5 text-sm">
         {ANALYTICS_RANGES.map((range) => (
           <Link key={range} href={`/app/analytics?days=${range}`} aria-current={range === days ? 'page' : undefined} className={cx('rounded-md px-3 py-1.5 font-medium', range === days ? 'bg-ink text-white' : 'text-muted hover:text-ink')}>
-            {range} days
+            {t('{n} days', { n: range })}
           </Link>
         ))}
       </nav>
@@ -57,7 +61,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {tiles.map((tile) => (
           <li key={tile.label} className="rounded-[14px] border border-line bg-surface p-4" data-stat={tile.label}>
-            <p className="text-sm text-muted">{tile.label}</p>
+            <p className="text-sm text-muted">{t(tile.label)}</p>
             <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums" data-stat-value>{tile.value}</p>
             <p className="mt-1 text-xs text-muted">{tile.note}</p>
           </li>
@@ -106,7 +110,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <li key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm">
                 <span className="min-w-0 flex-1 basis-64">“{item.question}”</span>
                 <Link href={`/app/conversations/${item.conversationId}`} className="shrink-0 text-xs font-medium text-brand hover:underline">
-                  {formatDateTime(item.at, session.timezone)} · open conversation
+                  {formatDateTime(item.at, session.timezone, locale)} · {t('open conversation')}
                 </Link>
               </li>
             ))}
@@ -120,17 +124,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <Table>
             <thead>
               <tr>
-                <th>Channel</th>
-                <th>Result</th>
-                <th className="text-right">Messages</th>
+                <th><T>Channel</T></th>
+                <th><T>Result</T></th>
+                <th className="text-end"><T>Messages</T></th>
               </tr>
             </thead>
             <tbody>
               {data.outbound.map((row) => (
                 <tr key={`${row.channel}-${row.status}`}>
-                  <td>{{ email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' }[row.channel] ?? titleCase(row.channel)}</td>
-                  <td>{row.status === 'sent' ? 'Accepted by the provider' : 'Failed'}</td>
-                  <td className="text-right tabular-nums">{row.count.toLocaleString('en')}</td>
+                  <td>{t({ email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' }[row.channel] ?? titleCase(row.channel))}</td>
+                  <td>{row.status === 'sent' ? t('Accepted by the provider') : t('Failed')}</td>
+                  <td className="text-end tabular-nums">{row.count.toLocaleString('en')}</td>
                 </tr>
               ))}
             </tbody>
@@ -139,25 +143,25 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       )}
 
       <details className="mt-5 rounded-[14px] border border-line bg-surface">
-        <summary className="cursor-pointer px-5 py-3 text-sm font-medium">Show the daily numbers as a table</summary>
+        <summary className="cursor-pointer px-5 py-3 text-sm font-medium"><T>Show the daily numbers as a table</T></summary>
         <Table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th className="text-right">Conversations</th>
-              <th className="text-right">AI replies</th>
-              <th className="text-right">Answered from knowledge</th>
-              <th className="text-right">Leads</th>
+              <th><T>Date</T></th>
+              <th className="text-end"><T>Conversations</T></th>
+              <th className="text-end"><T>AI replies</T></th>
+              <th className="text-end"><T>Answered from knowledge</T></th>
+              <th className="text-end"><T>Leads</T></th>
             </tr>
           </thead>
           <tbody>
             {[...data.daily].reverse().map((day) => (
               <tr key={day.date}>
                 <td className="whitespace-nowrap">{day.date}</td>
-                <td className="text-right tabular-nums">{day.conversations}</td>
-                <td className="text-right tabular-nums">{day.replies}</td>
-                <td className="text-right tabular-nums">{day.answered}</td>
-                <td className="text-right tabular-nums">{day.leads}</td>
+                <td className="text-end tabular-nums">{day.conversations}</td>
+                <td className="text-end tabular-nums">{day.replies}</td>
+                <td className="text-end tabular-nums">{day.answered}</td>
+                <td className="text-end tabular-nums">{day.leads}</td>
               </tr>
             ))}
           </tbody>
