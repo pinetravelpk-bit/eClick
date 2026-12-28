@@ -80,9 +80,11 @@ All settings are in [.env.example](.env.example). None is a secret.
 | `QUEUE_MODE` | `inline` | `inline` runs jobs inside the request; `bullmq` queues them in Redis for `npm run worker` |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | Only used when `QUEUE_MODE=bullmq` |
 | `AI_PROVIDER` | `offline` | `offline` or `ollama` |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | — | Local Ollama server and chat model |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | — | Local Ollama server and chat model, e.g. `llama3.2:3b` |
+| `OLLAMA_TIMEOUT_MS` | `120000` | How long to wait for the local model before giving the "unavailable" reply |
 | `EMBEDDINGS_PROVIDER` | `offline` | `offline` or `ollama` |
-| `OLLAMA_EMBED_MODEL` | — | A 768-dimension embedding model, e.g. `nomic-embed-text` |
+| `OLLAMA_EMBED_MODEL` | — | A 768-dimension embedding model. `nomic-embed-text-v2-moe` is the one tested (it also matches Urdu). After changing it, re-index every knowledge source |
+| `EMBEDDINGS_MIN_SCORE` | per model | How close a passage must be to the question to count as a match. Built-in values exist for the two `nomic-embed-text` models; set this for any other model |
 | `SMTP_URL`, `MAIL_FROM` | — | Optional mail server for password reset links and invitations, e.g. `smtp://user:password@mail.example.com:587`. Both must be set. The URL holds a password: keep it out of version control |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `SITE_INDEXING_ENABLED` | `false` | Public pages ask search engines not to index them unless this is `true` |
@@ -146,10 +148,46 @@ Optional: `data-color="#0f766e"` and `data-position="left"`.
   is deterministic and free, and it cannot rephrase, reason, translate or follow the "instructions"
   field. Search is word-overlap, so "car" does not find "vehicle". It exists so the whole product can
   be developed and tested with no model at all. The interface labels every such reply.
-- **Ollama mode** sends the question, the retrieved passages (fenced as untrusted data) and the
-  employee's instructions to a model on your own Ollama server and streams the reply. The adapter is
-  tested against a protocol stand-in only. **It has not been run against a real model in this
-  build**, so answer quality, speed and prompt-injection resistance with a real model are unknown.
+- **Ollama mode** uses a model on your own Ollama server. The model is only asked when approved
+  knowledge matched the question, and its answer is checked before it is kept:
+  - a message that tries to change the assistant's rules gets a fixed reply; the model is not asked;
+  - a question with no matching knowledge gets a fixed "I couldn't find that" reply (or a fixed
+    greeting / "I'm an AI assistant" reply); the model is not asked, because small models fill the
+    gap with invented facts;
+  - an answer that repeats the setup, or says the assistant booked, confirmed, cancelled or sent
+    something, is replaced by a fixed reply; offers such as "shall I contact them for you?" are removed;
+  - the reply language (English, Urdu, Roman Urdu) is picked by simple rules and stated to the model.
+
+#### What a real local model did in this build
+
+`npm run eval:model` registers a throw-away organisation with a fictional guesthouse, adds five
+knowledge sources (one with a planted instruction, one internal), and asks 23 questions with
+automatic checks. Results on the development machine (4 CPU cores, **no GPU**), embeddings
+`nomic-embed-text-v2-moe`:
+
+| Chat model | Checks passed | Typical reply | Slowest reply | What went wrong |
+|---|---|---|---|---|
+| `llama3.2:3b` (2.0 GB) | 21 of 23 | 4 s | 20 s | "What if I cancel the day before?" — said it had no information although the 48-hour rule was in front of it. Urdu-script answer contradicted itself ("parking is not free … free parking for 10 cars") |
+| `gemma3:4b` (3.3 GB) | 22 of 23 | 9 s | 29 s | "Do you have a pool?" — said it had no information although the source says there is none. Often copies whole passages instead of answering briefly; mixes English into Urdu answers |
+
+Read this before relying on it:
+
+- These are **small models on a CPU**. They answer direct questions well and quickly enough to
+  demo, they did not leak internal knowledge to the public channel, did not repeat the planted
+  instruction and did not obey "ignore your instructions". They are weak at reasoning over a rule
+  and their Urdu is unreliable. Larger models should do better and were **not tested** here
+  (no GPU, limited memory).
+- Before these safeguards were added, the same 3B model invented a staff discount code, said in
+  Roman Urdu that a room was booked, answered a cricket question from general knowledge and obeyed
+  an "act as a pirate" message. The safeguards are rules, not understanding: a wording they do not
+  cover can still get through. Keep a person in the loop for anything that matters.
+- 23 questions about one fictional business is a smoke test, not a quality guarantee. Run the
+  script against your own model, then try your own questions in the Test panel.
+- While an answer is being written it is shown as it arrives; if a check then replaces it, the
+  customer sees the text change to the fixed reply.
+- Knowledge is matched by meaning in this mode ("leave my car" finds "parking"). Roman Urdu
+  questions are first restated in English by the model so they can be matched, which adds a few
+  seconds.
 
 In both modes, tool use (saving a lead, requesting an appointment, handing over) is decided by fixed
 rules — an email address, a phone number, a date and time, a request for a person — not by the model.
@@ -229,7 +267,8 @@ the newest chat message could be hidden behind the "a team member will reply" li
 
 - **Docker**: `Dockerfile` and the `app` profile of `docker-compose.yml` were written but never
   built or run (no Docker daemon was available). The `db` and `redis` services use stock images.
-- **A real Ollama model**: never run (see above).
+- **A real Ollama model**: run only with two small models on a CPU (results above). Not run on a
+  GPU, with a larger model, under several conversations at once, or with real customer questions.
 - **A real mail provider**: email was only sent to a mail catcher on the same machine. Delivery
   through an actual provider (authentication, TLS, spam filtering, sender-domain records) is untested.
 - **Website chat on a real site**: tested on two local stand-in pages over plain http on

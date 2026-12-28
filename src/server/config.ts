@@ -27,6 +27,16 @@ export const config = {
   get ollamaEmbedModel() {
     return process.env.OLLAMA_EMBED_MODEL ?? '';
   },
+  /** How long one model call may take. Models on a CPU can need well over a minute for a long answer. */
+  get ollamaTimeoutMs() {
+    const value = Number(process.env.OLLAMA_TIMEOUT_MS);
+    return Number.isFinite(value) && value >= 5_000 ? value : 120_000;
+  },
+  /** Overrides the built-in minimum similarity for the configured embedding model (0–1). Empty: built-in value. */
+  get embeddingsMinScore(): number | null {
+    const value = Number(process.env.EMBEDDINGS_MIN_SCORE);
+    return process.env.EMBEDDINGS_MIN_SCORE && Number.isFinite(value) && value > 0 && value < 1 ? value : null;
+  },
   get cookieSecure() {
     return process.env.COOKIE_SECURE === 'true';
   },

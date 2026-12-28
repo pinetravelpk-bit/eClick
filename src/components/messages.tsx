@@ -59,6 +59,12 @@ export function MessageBubble({ message, agentName }: { message: ChatMessage; ag
         <span className="mt-1 px-1 text-[11px] text-faint">Offline mode — quoted from approved knowledge, not generated</span>
       )}
       {message.role === 'assistant' && message.mode === 'unavailable' && <span className="mt-1 px-1 text-[11px] text-danger">The AI model could not be reached</span>}
+      {message.role === 'assistant' && message.mode === 'guard' && !message.streaming && (
+        <span className="mt-1 px-1 text-[11px] text-muted">Standard reply — a safety rule set the model&apos;s own answer aside</span>
+      )}
+      {message.role === 'assistant' && message.mode === 'no_match' && !message.streaming && (
+        <span className="mt-1 px-1 text-[11px] text-muted">Standard reply — no approved knowledge matched, so the model was not asked</span>
+      )}
     </div>
   );
 }

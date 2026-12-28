@@ -5,6 +5,7 @@ import { addMessage, getConversation, listMessages, type ActionOutcome, type Cit
 import { getDb, schema } from '../db/client';
 import { conflict } from '../errors';
 import { retrieve } from '../knowledge';
+import { looksNonEnglish } from '../knowledge/text';
 import { createTask } from '../tasks';
 import { describeProposal, executeTool, parseToolInput, TOOLS, type ToolProposal } from '../tools/registry';
 import { assertWithinBudget, recordUsage } from '../usage';
@@ -86,7 +87,12 @@ export async function runChat(session: ChatContext, request: ChatRequest, emit: 
   await addMessage(orgId, conversationId, { role: 'user', content: request.message, authorId: session.userId });
 
   // Retrieval is limited to this organization and, if configured, to the sources this employee may use.
-  const sources = await retrieve(orgId, request.message, {
+  // A follow-up ("and how much is it?") or a message that is not in English matches knowledge poorly as
+  // written, so a generative provider may restate it. Both phrasings are searched; the restated one is
+  // only a search phrase.
+  const refersBack = history.length > 0 && (/\b(it|its|that|this|those|these|them|they|there|one|same|also|too)\b/i.test(request.message) || request.message.trim().split(/\s+/).length <= 4);
+  const restated = provider.standaloneQuestion && (refersBack || looksNonEnglish(request.message)) ? await provider.standaloneQuestion(history, request.message) : null;
+  const sources = await retrieve(orgId, restated ? [request.message, restated] : request.message, {
     sourceIds: config.knowledgeScope.mode === 'selected' ? config.knowledgeScope.sourceIds : null,
     // An anonymous website visitor is never answered from internal-only knowledge.
     publicOnly: Boolean(request.widget),

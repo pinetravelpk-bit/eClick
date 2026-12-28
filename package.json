@@ -18,7 +18,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/slice.mjs",
-    "test:e2e:widget": "node tests/e2e/widget-account.mjs"
+    "test:e2e:widget": "node tests/e2e/widget-account.mjs",
+    "eval:model": "node scripts/eval-model.mjs"
   },
   "dependencies": {
     "bullmq": "^6.9.3",

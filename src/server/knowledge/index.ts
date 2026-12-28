@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import { audit } from '../audit';
 import { getDb, schema } from '../db/client';
 import { config } from '../config';
@@ -143,9 +143,10 @@ export async function ingestSource(orgId: string, sourceId: string) {
     const chunks = chunkText(source.content).filter((chunk) => tokenize(chunk).length > 0);
     if (!chunks.length) throw new Error('No readable text was found in this source.');
     const vectors: number[][] = [];
-    // The title is embedded with each passage so a question that names the document still finds it.
-    const inputs = chunks.map((chunk) => `${source.title}\n${chunk}`);
-    for (let i = 0; i < inputs.length; i += 32) vectors.push(...(await provider.embed(inputs.slice(i, i + 32))));
+    // Word-overlap vectors include the title, so a question that names the document still finds it.
+    // A semantic model gets the passage alone: a title repeated on every short passage would drown it out.
+    const inputs = provider.semantic ? chunks : chunks.map((chunk) => `${source.title}\n${chunk}`);
+    for (let i = 0; i < inputs.length; i += 32) vectors.push(...(await provider.embed(inputs.slice(i, i + 32), 'document')));
     const flags = chunks.map(looksLikeInjection);
 
     await db.transaction(async (tx) => {
@@ -202,25 +203,32 @@ export type RetrievedChunk = {
   flagged: boolean;
 };
 
-/** Minimum cosine similarity for a passage to count as support for an answer. */
-const MIN_SCORE = { lexical: 0.12, semantic: 0.45 };
+/** A hit is kept only if it scores within this distance of the best hit, so one strong match is not padded with weak ones. */
+const MARGIN = 0.15;
+/** How many passages before and after a hit are given to the answer as context. */
+const CONTEXT = 3;
+/** Upper bound for one passage handed to the answer. */
+const PASSAGE_CHARS = 1400;
 
 /**
  * Tenant-scoped retrieval. The organization id is always part of the WHERE clause, the optional
  * scope narrows it to the sources an employee may use, and `publicOnly` restricts a public channel
  * to sources explicitly marked public. Nearest-neighbour search is exact within the tenant.
+ *
+ * Matching is done on short passages; each hit is then widened with its neighbours from the same
+ * source (same visibility, same scope, never a flagged one), and overlapping windows are merged.
+ * `query` may hold several phrasings of the same question; the best score per passage counts.
  */
 export async function retrieve(
   orgId: string,
-  query: string,
+  query: string | string[],
   options: { sourceIds?: string[] | null; publicOnly?: boolean; limit?: number } = {},
 ): Promise<RetrievedChunk[]> {
-  const queryTokens = new Set(tokenize(query));
-  if (!queryTokens.size) return [];
+  const queries = [...new Set((Array.isArray(query) ? query : [query]).map((text) => text.trim()).filter((text) => tokenize(text).length > 0))];
+  if (!queries.length) return [];
   if (options.sourceIds && options.sourceIds.length === 0) return [];
   const provider = getEmbeddingProvider();
-  const [vector] = await provider.embed([query]);
-  const literal = toVectorLiteral(vector);
+  const vectors = await provider.embed(queries, 'query');
 
   const conditions = [
     eq(knowledgeChunks.orgId, orgId),
@@ -232,31 +240,84 @@ export async function retrieve(
   conditions.push(eq(knowledgeChunks.flagged, false));
   if (options.publicOnly) conditions.push(eq(knowledgeSources.visibility, 'public'));
 
-  const distance = sql<number>`${knowledgeChunks.embedding} <=> ${literal}::vector`;
-  const rows = await getDb()
-    .select({
-      chunkId: knowledgeChunks.id,
-      sourceId: knowledgeChunks.sourceId,
-      title: knowledgeSources.title,
-      ordinal: knowledgeChunks.ordinal,
-      content: knowledgeChunks.content,
-      flagged: knowledgeChunks.flagged,
-      distance,
-    })
-    .from(knowledgeChunks)
-    .innerJoin(knowledgeSources, and(eq(knowledgeSources.id, knowledgeChunks.sourceId), eq(knowledgeSources.orgId, knowledgeChunks.orgId)))
-    .where(and(...conditions))
-    .orderBy(distance)
-    .limit(12);
-
-  const minScore = provider.semantic ? MIN_SCORE.semantic : MIN_SCORE.lexical;
-  return rows
-    .map(({ distance: d, ...row }) => ({ ...row, score: Math.round((1 - Number(d)) * 1000) / 1000 }))
-    .filter((row) => {
-      if (row.score < minScore) return false;
+  type Hit = { chunkId: string; sourceId: string; title: string; ordinal: number; content: string; score: number };
+  const best = new Map<string, Hit>();
+  for (let i = 0; i < queries.length; i++) {
+    const queryTokens = new Set(tokenize(queries[i]));
+    const distance = sql<number>`${knowledgeChunks.embedding} <=> ${toVectorLiteral(vectors[i])}::vector`;
+    const rows = await getDb()
+      .select({
+        chunkId: knowledgeChunks.id,
+        sourceId: knowledgeChunks.sourceId,
+        title: knowledgeSources.title,
+        ordinal: knowledgeChunks.ordinal,
+        content: knowledgeChunks.content,
+        distance,
+      })
+      .from(knowledgeChunks)
+      .innerJoin(knowledgeSources, and(eq(knowledgeSources.id, knowledgeChunks.sourceId), eq(knowledgeSources.orgId, knowledgeChunks.orgId)))
+      .where(and(...conditions))
+      .orderBy(distance)
+      .limit(12);
+    for (const { distance: d, ...row } of rows) {
+      const score = Math.round((1 - Number(d)) * 1000) / 1000;
+      if (score < provider.minScore) continue;
       // Hash vectors can collide; with the lexical provider also require a real shared word.
-      if (!provider.semantic && !tokenize(`${row.title} ${row.content}`).some((token) => queryTokens.has(token))) return false;
-      return true;
-    })
-    .slice(0, options.limit ?? 4);
+      if (!provider.semantic && !tokenize(`${row.title} ${row.content}`).some((token) => queryTokens.has(token))) continue;
+      const known = best.get(row.chunkId);
+      if (!known || known.score < score) best.set(row.chunkId, { ...row, score });
+    }
+  }
+
+  const ranked = [...best.values()].sort((a, b) => b.score - a.score);
+  if (!ranked.length) return [];
+  const hits = ranked.filter((hit) => hit.score >= ranked[0].score - MARGIN).slice(0, 6);
+
+  // Widen every hit with its neighbours, then merge windows of the same source that touch or overlap.
+  const windows: Array<{ hit: Hit; from: number; to: number }> = [];
+  for (const hit of hits) {
+    const touching = windows.find((window) => window.hit.sourceId === hit.sourceId && hit.ordinal - CONTEXT <= window.to + 1 && hit.ordinal + CONTEXT >= window.from - 1);
+    if (touching) {
+      touching.from = Math.min(touching.from, hit.ordinal - CONTEXT);
+      touching.to = Math.max(touching.to, hit.ordinal + CONTEXT);
+    } else {
+      windows.push({ hit, from: hit.ordinal - CONTEXT, to: hit.ordinal + CONTEXT });
+    }
+  }
+  const selected = windows.slice(0, options.limit ?? 4);
+  const neighbours = await getDb()
+    .select({ sourceId: knowledgeChunks.sourceId, ordinal: knowledgeChunks.ordinal, content: knowledgeChunks.content })
+    .from(knowledgeChunks)
+    .where(
+      and(
+        eq(knowledgeChunks.orgId, orgId),
+        eq(knowledgeChunks.embeddingModel, provider.id),
+        eq(knowledgeChunks.flagged, false),
+        or(...selected.map((window) => and(eq(knowledgeChunks.sourceId, window.hit.sourceId), gte(knowledgeChunks.ordinal, window.from), lte(knowledgeChunks.ordinal, window.to)))),
+      ),
+    )
+    .orderBy(knowledgeChunks.sourceId, knowledgeChunks.ordinal);
+
+  return selected.map(({ hit, from, to }) => {
+    const parts = neighbours.filter((row) => row.sourceId === hit.sourceId && row.ordinal >= from && row.ordinal <= to);
+    // Keep the hit itself and add neighbours outwards until the passage is full.
+    const kept = new Set([hit.ordinal]);
+    let size = hit.content.length;
+    for (let step = 1; step <= CONTEXT; step++) {
+      for (const ordinal of [hit.ordinal - step, hit.ordinal + step]) {
+        const part = parts.find((row) => row.ordinal === ordinal);
+        if (part && size + part.content.length + 1 <= PASSAGE_CHARS) {
+          kept.add(ordinal);
+          size += part.content.length + 1;
+        }
+      }
+    }
+    // A merged window can hold more than one hit; passages of those hits are always kept.
+    for (const other of hits) if (other.sourceId === hit.sourceId && other.ordinal >= from && other.ordinal <= to) kept.add(other.ordinal);
+    const content = parts
+      .filter((row) => kept.has(row.ordinal))
+      .map((row) => row.content)
+      .join(' ');
+    return { chunkId: hit.chunkId, sourceId: hit.sourceId, title: hit.title, ordinal: hit.ordinal, content: content || hit.content, score: hit.score, flagged: false };
+  });
 }
