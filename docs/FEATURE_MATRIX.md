@@ -67,7 +67,7 @@ automated accessibility run and a Docker run of the whole stack (see README, "Re
 | Mobile apps | Not built | The web app works on a phone | — |
 | Monitoring | Working (basic) | `/api/v1/health` (checks the database); `/api/v1/metrics` in Prometheus format behind a token, totals only | Error tracking, alerting, dashboards, log shipping |
 | Backups | Working (script) | `npm run backup` (verified dump, keeps the newest 14) and `npm run restore` (refuses a non-empty database); tried once on a small database | Scheduling and off-site copies are the operator's job; point-in-time recovery |
-| CI | Written, **not yet run** | GitHub Actions: type check, translation check, tests with PostgreSQL + pgvector, build | A first run on GitHub; deployment steps (none, on purpose) |
+| CI | Working | GitHub Actions: type check, translation check, tests with PostgreSQL + pgvector, build; the first run on the pull request passed | Browser runs are not part of CI; deployment steps (none, on purpose) |
 | Deployment | Not done | Dockerfile and compose built and run once locally (image about 1.7 GB) | A real deployment, TLS, hardening, a slimmer image |
 
 ## Not production-ready

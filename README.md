@@ -262,7 +262,7 @@ rules do not cover.
 - CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the type check, the translation
   check, the automated tests against a PostgreSQL + pgvector service, and a production build, on
   every pull request and every push to `main`. It uses GitHub's free runners for a public repository or the free
-  minutes of a private one. It has not run on GitHub yet.
+  minutes of a private one. Its first run on GitHub (28 Dec 2026, on the pull request) passed every step.
 
 ## Tests
 
@@ -311,6 +311,7 @@ Playwright and a Chromium build, which are **not** dependencies of this project
 | Accessibility rules (`accessibility.mjs`) | 48 page loads in English and Urdu, no violations |
 | Phone layout | No sideways scrolling on 6 public pages and 16 dashboard screens, in English and Urdu |
 | Docker | Image builds from the `Dockerfile`; `docker compose --profile app up` starts database, Redis, migrations, web and worker; the sign-up-to-usage run passes 14 of 14 against it and the worker container processed the indexing job |
+| CI on GitHub | The workflow ran on the pull request: type check, translation check, tests and build all passed |
 | Backup and restore | A backup of the development database restored into an empty database with the same row counts, indexes and constraints |
 | `npm audit` | No known vulnerability in what runs in production. Four "moderate" reports remain in a development-only tool (`drizzle-kit`, through an old `esbuild`); it is used to generate migrations and is not part of the running app |
 
@@ -360,7 +361,6 @@ Urdu and Urdu phrases; health and metrics.
   http. The image is large (about 1.7 GB, because it keeps the development dependencies the worker
   and migrations need) and was not slimmed, scanned or run behind TLS. To build it here, the base
   image was given this machine's proxy certificate; the `Dockerfile` itself was used unchanged.
-- **CI**: the workflow file was written but has not run on GitHub.
 - **Load and security testing**: none performed. No external security review. Backup and restore
   were tried once, on a small database.
 
