@@ -92,11 +92,22 @@ async function finish(orgId: string, taskId: string, status: 'completed' | 'fail
 /** Runs an approved task. Only ever called after the task has been atomically moved to "executing". */
 async function execute(orgId: string, userId: string, task: typeof tasks.$inferSelect, timezone: string) {
   if (task.kind === 'workflow_draft') {
-    // No outbound channel (email, WhatsApp, SMS) is connected, so an approved draft is recorded, not sent.
-    return finish(orgId, task.id, 'completed', {
-      delivery: 'not_sent',
-      note: 'Draft approved. No outbound channel is connected, so nothing was sent. Copy the text to send it yourself.',
-    });
+    // An approved draft is emailed when the organization has connected its own mail server and the
+    // lead left an email address and agreed to be contacted. Otherwise it is recorded, not sent.
+    const { enabledChannels, sendCustomerMessage } = await import('./channels');
+    const [run] = task.workflowRunId
+      ? await getDb().select({ input: schema.workflowRuns.input }).from(schema.workflowRuns).where(and(eq(schema.workflowRuns.orgId, orgId), eq(schema.workflowRuns.id, task.workflowRunId))).limit(1)
+      : [];
+    const input = (run?.input ?? {}) as Record<string, string>;
+    const to = input['lead.email'];
+    const emailOn = (await enabledChannels(orgId)).includes('email');
+    if (!emailOn || !to || input['lead.consent'] !== 'yes') {
+      const why = !emailOn ? 'Email is not connected under Channels' : !to ? 'the lead left no email address' : 'the lead did not agree to be contacted';
+      return finish(orgId, task.id, 'completed', { delivery: 'not_sent', note: `Draft approved. Nothing was sent, because ${why}. Copy the text to send it yourself.` });
+    }
+    const sent = await sendCustomerMessage(orgId, { channel: 'email', to, subject: task.title.replace(/^Draft follow-up: /, ''), body: task.details, contactId: input['lead.contactId'] || null, taskId: task.id, sentBy: userId });
+    if (sent.status === 'sent') return finish(orgId, task.id, 'completed', { delivery: 'sent', note: `Sent by email to ${to}.` });
+    return finish(orgId, task.id, 'failed', { delivery: 'failed', error: sent.error });
   }
   const payload = task.payload as { tool?: string; input?: unknown };
   try {

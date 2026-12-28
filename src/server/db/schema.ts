@@ -38,6 +38,23 @@ export const organizations = pgTable('organizations', {
   name: text('name').notNull(),
   plan: text('plan').notNull().default('starter'),
   timezone: text('timezone').notNull().default('Asia/Karachi'),
+  /**
+   * Opening hours per weekday (0 = Sunday … 6 = Saturday), each a list of [start, end] minutes after
+   * midnight in the organization's time zone. Null: no hours set, any time may be requested.
+   */
+  openingHours: jsonb('opening_hours').$type<Record<string, Array<[number, number]>> | null>(),
+  /** Length of one appointment slot offered to customers, in minutes. */
+  slotMinutes: integer('slot_minutes').notNull().default(30),
+  /** Hash of the token in the read-only calendar feed address. Null: the feed is off. */
+  calendarTokenHash: text('calendar_token_hash').unique(),
+  /** Billing state kept by the platform operator. No payment provider is connected. */
+  planStatus: text('plan_status').notNull().default('active'), // active | past_due | cancelled
+  paidUntil: timestamp('paid_until', { withTimezone: true }),
+  /** A plan the organization asked for while plans are set by the platform operator. Empty: none. */
+  requestedPlan: text('requested_plan').notNull().default(''),
+  /** Set by a platform administrator; a suspended organization cannot use the product. */
+  suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  suspendedReason: text('suspended_reason').notNull().default(''),
   createdAt: createdAt(),
 });
 
@@ -46,6 +63,16 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  /** Two-step sign-in: the authenticator secret, encrypted with APP_SECRET. Null: not set up. */
+  totpSecret: text('totp_secret'),
+  totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
+  /** Hashes of unused one-time recovery codes. */
+  recoveryCodes: jsonb('recovery_codes').$type<string[]>().notNull().default([]),
+  /** Interface language: en | ur. */
+  locale: text('locale').notNull().default('en'),
+  /** Operator of the whole installation (all organizations). Granted from the command line only. */
+  platformAdmin: boolean('platform_admin').notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -93,6 +120,49 @@ export const invitations = pgTable(
   (t) => [index('invitations_org_idx').on(t.orgId)],
 );
 
+/** One-time password reset links. Only the hash of the token is stored. */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
+/** One-time links that confirm an email address. Only the hash of the token is stored. */
+export const emailVerifications = pgTable(
+  'email_verifications',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('email_verifications_user_idx').on(t.userId)],
+);
+
+/** The step between a correct password and a session, for accounts with two-step sign-in. */
+export const loginChallenges = pgTable('login_challenges', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
 // ── Agents ──────────────────────────────────────────────────────────────────
 
 export const agents = pgTable(
@@ -109,6 +179,14 @@ export const agents = pgTable(
     /** Configuration pinned at activation (used by live conversations). */
     publishedVersionId: uuid('published_version_id'),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * Website chat widget. The key is a public identifier (it appears in the embed snippet), not a secret:
+     * what protects the channel is the list of sites allowed to embed it, rate limits and public-only knowledge.
+     */
+    widgetEnabled: boolean('widget_enabled').notNull().default(false),
+    widgetKey: text('widget_key').unique(),
+    widgetOrigins: jsonb('widget_origins').$type<string[]>().notNull().default([]),
+    widgetGreeting: text('widget_greeting').notNull().default(''),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -142,9 +220,11 @@ export const knowledgeSources = pgTable(
     id: id(),
     orgId: orgId(),
     title: text('title').notNull(),
-    kind: text('kind').notNull().default('text'), // text | file
+    kind: text('kind').notNull().default('text'), // text | file | web
     visibility: text('visibility').notNull().default('internal'), // internal | public
     status: text('status').notNull().default('pending'), // pending | processing | ready | failed
+    /** Where the text came from: a file name or a web address. Empty for typed text. */
+    origin: text('origin').notNull().default(''),
     content: text('content').notNull(),
     contentHash: text('content_hash').notNull(),
     version: integer('version').notNull().default(1),
@@ -239,9 +319,13 @@ export const conversations = pgTable(
     orgId: orgId(),
     agentId: uuid('agent_id').notNull(),
     agentVersionId: uuid('agent_version_id').notNull(),
-    channel: text('channel').notNull(), // sandbox | internal
+    channel: text('channel').notNull(), // sandbox | internal | widget | whatsapp
     title: text('title').notNull(),
     status: text('status').notNull().default('open'), // open | human | closed
+    /** Messaging channels only: the customer's address on that channel (a WhatsApp number). */
+    externalId: text('external_id'),
+    /** Widget conversations only: hash of the random token held by the visitor's browser. */
+    visitorTokenHash: text('visitor_token_hash'),
     assignedTo: uuid('assigned_to').references(() => users.id, { onDelete: 'set null' }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
@@ -251,6 +335,7 @@ export const conversations = pgTable(
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete('cascade'),
     unique('conversations_org_id_uq').on(t.orgId, t.id),
     index('conversations_org_idx').on(t.orgId, t.updatedAt),
+    index('conversations_external_idx').on(t.orgId, t.channel, t.externalId),
   ],
 );
 
@@ -409,4 +494,102 @@ export const auditLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('audit_logs_org_idx').on(t.orgId, t.createdAt)],
+);
+
+// ── Channels and billing ────────────────────────────────────────────────────
+
+/**
+ * A connection to an outside service that an organization set up itself (its own mail server,
+ * WhatsApp Business account, SMS account). The credentials are encrypted with APP_SECRET and never
+ * returned by the API.
+ */
+export const orgIntegrations = pgTable(
+  'org_integrations',
+  {
+    orgId: orgId(),
+    provider: text('provider').notNull(), // smtp | whatsapp_cloud | twilio_sms
+    enabled: boolean('enabled').notNull().default(false),
+    /** Non-secret settings (sender address, phone number id, which employee answers). */
+    settings: jsonb('settings').$type<Record<string, string>>().notNull().default({}),
+    /** Encrypted JSON of the secret values. */
+    secret: text('secret'),
+    /** Random key in the inbound webhook address of this connection. */
+    hookKey: text('hook_key').unique(),
+    lastError: text('last_error').notNull().default(''),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.provider] })],
+);
+
+/** Every message the product tried to send to a customer outside the chat window. */
+export const outboundMessages = pgTable(
+  'outbound_messages',
+  {
+    id: id(),
+    orgId: orgId(),
+    channel: text('channel').notNull(), // email | whatsapp | sms
+    recipient: text('recipient').notNull(),
+    subject: text('subject').notNull().default(''),
+    body: text('body').notNull(),
+    status: text('status').notNull(), // sent | failed
+    provider: text('provider').notNull().default(''),
+    providerMessageId: text('provider_message_id').notNull().default(''),
+    error: text('error').notNull().default(''),
+    contactId: uuid('contact_id'),
+    conversationId: uuid('conversation_id'),
+    taskId: uuid('task_id'),
+    /** Who decided to send it. Null when it is an AI reply on a messaging channel. */
+    sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('outbound_messages_org_idx').on(t.orgId, t.createdAt)],
+);
+
+/** Messages received from a provider's webhook, so a repeated delivery is handled once. */
+export const inboundEvents = pgTable(
+  'inbound_events',
+  {
+    orgId: orgId(),
+    provider: text('provider').notNull(),
+    externalId: text('external_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.provider, t.externalId] })],
+);
+
+/** Invoices written by the platform operator. Payment happens outside the product. */
+export const invoices = pgTable(
+  'invoices',
+  {
+    id: id(),
+    orgId: orgId(),
+    number: text('number').notNull().unique(),
+    plan: text('plan').notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    currency: text('currency').notNull().default('PKR'),
+    status: text('status').notNull().default('due'), // due | paid | void
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    paymentMethod: text('payment_method').notNull().default(''),
+    note: text('note').notNull().default(''),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('invoices_org_idx').on(t.orgId, t.createdAt)],
+);
+
+/** What platform administrators did, across all organizations. */
+export const platformAudit = pgTable(
+  'platform_audit',
+  {
+    id: id(),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    orgId: uuid('org_id'),
+    summary: text('summary').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (t) => [index('platform_audit_time_idx').on(t.createdAt)],
 );

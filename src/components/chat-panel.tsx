@@ -1,5 +1,6 @@
 'use client';
 
+import { T, useT } from './i18n';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { streamChat } from '@/lib/api-client';
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function ChatPanel({ agentId, agentName, mode, suggestions = [], onTurn }: Props) {
+  const t = useT();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [status, setStatus] = useState('open');
@@ -61,7 +63,7 @@ export function ChatPanel({ agentId, agentName, mode, suggestions = [], onTurn }
       onTurn?.();
     } catch (caught) {
       setMessages((current) => current.filter((item) => item.id !== replyId));
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Please try again.');
+      setError(caught instanceof Error ? caught.message : t('Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -75,14 +77,14 @@ export function ChatPanel({ agentId, agentName, mode, suggestions = [], onTurn }
 
   return (
     <div className="flex h-[min(70dvh,640px)] min-h-[420px] flex-col">
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5" role="log" aria-live="polite" aria-label={`Conversation with ${agentName}`}>
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5" role="log" aria-live="polite" aria-label={t('Conversation with {name}', { name: agentName })}>
         {messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <p className="font-medium">{mode === 'sandbox' ? 'Sandbox test' : 'Live conversation'}</p>
+            <p className="font-medium">{mode === 'sandbox' ? t('Sandbox test') : t('Live conversation')}</p>
             <p className="mt-1 max-w-sm text-sm text-muted">
               {mode === 'sandbox'
-                ? 'Type as a customer would. The latest saved configuration is used and no leads, appointments or tasks are written.'
-                : 'Type as a customer would. The published configuration is used, and enabled tools really run under their approval rules.'}
+                ? t('Type as a customer would. The latest saved configuration is used and no leads, appointments or tasks are written.')
+                : t('Type as a customer would. The published configuration is used, and enabled tools really run under their approval rules.')}
             </p>
             {suggestions.length > 0 && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -104,17 +106,17 @@ export function ChatPanel({ agentId, agentName, mode, suggestions = [], onTurn }
       {error && <Notice tone="danger" title={error} className="mx-4 mb-3 sm:mx-5" />}
       {locked && conversationId && (
         <Notice tone="warn" className="mx-4 mb-3 sm:mx-5" title={status === 'human' ? 'A team member now has this conversation' : 'This conversation is closed'}>
-          The AI employee is paused here.{' '}
+          <T>The AI employee is paused here.</T>{' '}
           <Link href={`/app/conversations/${conversationId}`} className="font-medium text-brand underline">
-            Open it in the inbox
+            <T>Open it in the inbox</T>
           </Link>{' '}
-          or start a new one.
+          <T>or start a new one.</T>
         </Notice>
       )}
 
       <form onSubmit={submit} className="flex items-end gap-2 border-t border-line-soft p-3 sm:p-4">
         <label className="flex-1">
-          <span className="sr-only">Message</span>
+          <span className="sr-only"><T>Message</T></span>
           <Textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -132,11 +134,11 @@ export function ChatPanel({ agentId, agentName, mode, suggestions = [], onTurn }
           />
         </label>
         <Button type="submit" busy={busy} disabled={!input.trim() || locked}>
-          Send
+          <T>Send</T>
         </Button>
         {messages.length > 0 && (
           <Button variant="ghost" onClick={reset} disabled={busy}>
-            New
+            <T>New</T>
           </Button>
         )}
       </form>

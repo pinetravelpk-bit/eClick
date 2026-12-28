@@ -7,6 +7,8 @@ import { createSession, destroyUserSessionsForOrg, sha256, type Session } from '
 import { config } from './config';
 import { getDb, schema } from './db/client';
 import { ApiError, badRequest, conflict, forbidden, notFound, pgCode, unauthorized } from './errors';
+import { mailTransport, sendMail } from './mail';
+import { createLoginChallenge, sendVerificationEmail } from './auth/account';
 
 const { organizations, users, memberships, invitations, sessions } = schema;
 
@@ -21,6 +23,8 @@ export async function register(input: { name: string; email: string; password: s
       await audit(org.id, { type: 'user', userId: user.id }, 'organization.created', { type: 'organization', id: org.id, summary: org.name }, tx);
       return { userId: user.id, orgId: org.id };
     });
+    // Not awaited: the account exists whether or not the mail server answers.
+    void sendVerificationEmail(userId).catch((error) => console.error('[mail] verification message failed', error instanceof Error ? error.message : error));
     return createSession(userId, orgId);
   } catch (error) {
     if (pgCode(error) === '23505') throw conflict('An account with this email already exists. Sign in instead.', 'email_taken');
@@ -36,6 +40,7 @@ export async function login(input: { email: string; password: string }) {
   dummyHash ??= hashPassword('not-a-real-password');
   const ok = await verifyPassword(input.password, user?.passwordHash ?? (await dummyHash));
   if (!user || !ok) throw unauthorized('Incorrect email or password');
+  if (user.totpEnabledAt) return { challenge: await createLoginChallenge(user.id) };
   const [membership] = await getDb()
     .select({ orgId: memberships.orgId })
     .from(memberships)
@@ -43,7 +48,7 @@ export async function login(input: { email: string; password: string }) {
     .orderBy(asc(memberships.createdAt))
     .limit(1);
   if (!membership) throw new ApiError(403, 'no_organization', 'This account no longer belongs to any organization.');
-  return createSession(user.id, membership.orgId);
+  return { token: await createSession(user.id, membership.orgId) };
 }
 
 export async function listMyOrganizations(userId: string) {
@@ -150,8 +155,9 @@ export async function removeMember(session: Session, userId: string) {
 const INVITE_DAYS = 7;
 
 /**
- * Creates a one-time invitation link. No email is sent (no email provider is connected): the link is
- * returned once to the inviter, who shares it. Only a hash of the token is stored.
+ * Creates a one-time invitation link and returns it once to the inviter. If the server has SMTP set up
+ * the link is also emailed; `emailed` says whether that happened, so the inviter knows if they still
+ * have to share it themselves. Only a hash of the token is stored.
  */
 export async function createInvitation(session: Session, input: { email: string; role: Role }) {
   assertMayAssign(session.role, null, input.role);
@@ -169,7 +175,28 @@ export async function createInvitation(session: Session, input: { email: string;
     .values({ orgId: session.orgId, email, role: input.role, tokenHash: sha256(token), invitedBy: session.userId, expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) })
     .returning();
   await audit(session.orgId, { type: 'user', userId: session.userId }, 'invitation.created', { type: 'invitation', id: invitation.id, summary: input.role });
-  return { id: invitation.id, email, role: input.role, expiresAt: invitation.expiresAt, link: `${config.appUrl}/invite/${token}` };
+  const link = `${config.appUrl}/invite/${token}`;
+  let emailed = false;
+  if (mailTransport() === 'smtp') {
+    try {
+      const sent = await sendMail({
+        to: email,
+        subject: `${session.userName} invited you to ${session.orgName} on Workforce AI`,
+        text: [
+          `${session.userName} invited you to join ${session.orgName} on Workforce AI.`,
+          '',
+          'Open this link to accept:',
+          link,
+          '',
+          `The link works once and expires in ${INVITE_DAYS} days. If you were not expecting it, ignore this message.`,
+        ].join('\n'),
+      });
+      emailed = sent.delivered;
+    } catch (error) {
+      console.error('[mail] invitation message failed', error instanceof Error ? error.message : error);
+    }
+  }
+  return { id: invitation.id, email, role: input.role, expiresAt: invitation.expiresAt, link, emailed };
 }
 
 export async function listInvitations(orgId: string) {

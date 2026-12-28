@@ -1,13 +1,16 @@
 'use client';
 
+import { T, useLocale, useT } from './i18n';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import type { Translate } from '@/lib/i18n';
 import { useAction } from '@/lib/use-action';
 import type { AgentConfig, ToolId } from '@/server/agents';
 import { ChatPanel } from './chat-panel';
+import { WidgetSettings, type WidgetSettingsData } from './widget-settings';
 import { Avatar, Badge, Button, Card, CardHeader, cx, Field, Input, Notice, Select, StatusBadge, Textarea, Toggle } from './ui';
 
 type Agent = {
@@ -28,14 +31,23 @@ const TABS = [
   { id: 'setup', label: 'Role & instructions' },
   { id: 'access', label: 'Knowledge & tools' },
   { id: 'test', label: 'Test' },
+  { id: 'widget', label: 'Website chat' },
   { id: 'versions', label: 'Versions' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
 const DEPARTMENTS = ['Operations', 'Sales', 'Support', 'HR', 'Marketing', 'Hospitality', 'IT', 'Finance'];
 
-export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canChat }: { agent: Agent; sources: Source[]; versions: Version[]; tools: Tool[]; canEdit: boolean; canChat: boolean }) {
+/** Version notes are written by the server in English ("Created", "Edited", "Rollback to v3"). */
+function versionNote(note: string, t: Translate) {
+  const rollback = /^Rollback to v(\d+)$/.exec(note);
+  return rollback ? t('Rollback to v{n}', { n: rollback[1] }) : t(note || 'Edited');
+}
+
+export function EmployeeBuilder({ agent, sources, versions, tools, widget, canEdit, canChat }: { agent: Agent; sources: Source[]; versions: Version[]; tools: Tool[]; widget: WidgetSettingsData; canEdit: boolean; canChat: boolean }) {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
   const { run, error, isPending, pending } = useAction();
   const [tab, setTab] = useState<TabId>('setup');
   const [form, setForm] = useState<AgentConfig>(agent.config);
@@ -55,13 +67,13 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
   async function save() {
     const result = await run('save', () => api<{ version: number }>('PATCH', `/agents/${agent.id}`, form));
     if (result) {
-      setSaved(`Saved as version ${result.version}.${agent.status === 'active' ? ' Publish it to use it in live conversations.' : ''}`);
+      setSaved(agent.status === 'active' ? t('Saved as version {n}. Publish it to use it in live conversations.', { n: result.version }) : t('Saved as version {n}.', { n: result.version }));
       router.refresh();
     }
   }
 
   async function lifecycle(action: 'deploy' | 'pause' | 'archive') {
-    if (action === 'archive' && !window.confirm(`Archive ${agent.name}? It stops answering and frees a plan slot. Its conversations are kept.`)) return;
+    if (action === 'archive' && !window.confirm(t('Archive {name}? It stops answering and frees a plan slot. Its conversations are kept.', { name: agent.name }))) return;
     const done = await run(action, () => api('POST', `/agents/${agent.id}/${action}`, {}).then(() => true));
     if (!done) return;
     if (action === 'archive') router.push('/app/employees');
@@ -69,7 +81,11 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
   }
 
   async function rollback(version: Version) {
-    if (!window.confirm(`Restore version ${version.version}? It is copied forward as a new version${agent.status === 'active' ? ' and published immediately' : ''}.`)) return;
+    const question =
+      agent.status === 'active'
+        ? t('Restore version {n}? It is copied forward as a new version and published immediately.', { n: version.version })
+        : t('Restore version {n}? It is copied forward as a new version.', { n: version.version });
+    if (!window.confirm(question)) return;
     const done = await run(`rollback-${version.id}`, () => api('POST', `/agents/${agent.id}/rollback`, { versionId: version.id }).then(() => true));
     if (done) router.refresh();
   }
@@ -84,25 +100,25 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
         <Avatar name={agent.name} department={agent.department} size="lg" />
         <div className="min-w-0 flex-1">
           <p className="text-sm text-muted">
-            <Link href="/app/employees" className="hover:text-brand">AI employees</Link> <span aria-hidden="true">/</span>
+            <Link href="/app/employees" className="hover:text-brand"><T>AI employees</T></Link> <span aria-hidden="true">/</span>
           </p>
           <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{agent.name}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted">
             <StatusBadge status={agent.status} />
             <span>
-              Saved v{agent.currentVersion}
-              {agent.publishedVersion !== null && ` · Live v${agent.publishedVersion}`}
+              {t('Saved v{n}', { n: agent.currentVersion })}
+              {agent.publishedVersion !== null && ` · ${t('Live v{n}', { n: agent.publishedVersion })}`}
             </span>
-            {agent.hasUnpublishedChanges && <Badge tone="warn">Unpublished changes</Badge>}
+            {agent.hasUnpublishedChanges && <Badge tone="warn"><T>Unpublished changes</T></Badge>}
           </div>
         </div>
         {canEdit && (
           <div className="flex basis-full flex-wrap gap-2 sm:basis-auto">
-            {agent.status === 'draft' && <Button busy={isPending('deploy')} disabled={dirty || pending !== null} onClick={() => lifecycle('deploy')}>Activate</Button>}
-            {agent.status === 'paused' && <Button busy={isPending('deploy')} disabled={dirty || pending !== null} onClick={() => lifecycle('deploy')}>Resume</Button>}
-            {agent.status === 'active' && agent.hasUnpublishedChanges && <Button busy={isPending('deploy')} disabled={dirty || pending !== null} onClick={() => lifecycle('deploy')}>Publish changes</Button>}
-            {agent.status === 'active' && <Button variant="secondary" busy={isPending('pause')} disabled={pending !== null} onClick={() => lifecycle('pause')}>Pause</Button>}
-            <Button variant="danger" busy={isPending('archive')} disabled={pending !== null} onClick={() => lifecycle('archive')}>Archive</Button>
+            {agent.status === 'draft' && <Button busy={isPending('deploy')} disabled={dirty || pending !== null} onClick={() => lifecycle('deploy')}><T>Activate</T></Button>}
+            {agent.status === 'paused' && <Button busy={isPending('deploy')} disabled={dirty || pending !== null} onClick={() => lifecycle('deploy')}><T>Resume</T></Button>}
+            {agent.status === 'active' && agent.hasUnpublishedChanges && <Button busy={isPending('deploy')} disabled={dirty || pending !== null} onClick={() => lifecycle('deploy')}><T>Publish changes</T></Button>}
+            {agent.status === 'active' && <Button variant="secondary" busy={isPending('pause')} disabled={pending !== null} onClick={() => lifecycle('pause')}><T>Pause</T></Button>}
+            <Button variant="danger" busy={isPending('archive')} disabled={pending !== null} onClick={() => lifecycle('archive')}><T>Archive</T></Button>
           </div>
         )}
       </div>
@@ -111,7 +127,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
       {saved && !dirty && <Notice tone="ok" title={saved} className="mb-4" />}
       {!canEdit && <Notice tone="info" title="View only" className="mb-4">Your role can view this employee but not change it.</Notice>}
 
-      <div role="tablist" aria-label="Employee settings" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label={t('Employee settings')} className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -123,7 +139,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
             onClick={() => setTab(item.id)}
             className={cx('-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium', tab === item.id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}
           >
-            {item.label}
+            {t(item.label)}
           </button>
         ))}
       </div>
@@ -138,7 +154,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
               </Field>
               <Field label="Department">
                 <Select value={form.department} onChange={(event) => set('department', event.target.value)} disabled={disabled}>
-                  {[...new Set([form.department, ...DEPARTMENTS])].map((department) => <option key={department}>{department}</option>)}
+                  {[...new Set([form.department, ...DEPARTMENTS])].map((department) => <option key={department} value={department}>{department}</option>)}
                 </Select>
               </Field>
               <Field label="Job description" className="sm:col-span-2" hint="One or two sentences. Shown to your team and given to the model.">
@@ -174,13 +190,13 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
               <CardHeader title="Knowledge scope" description="Which approved sources this employee may answer from." />
               <div className="space-y-4 p-5">
                 <fieldset className="space-y-2" disabled={disabled}>
-                  <legend className="sr-only">Knowledge scope</legend>
+                  <legend className="sr-only"><T>Knowledge scope</T></legend>
                   {(['all', 'selected'] as const).map((mode) => (
                     <label key={mode} className="flex items-start gap-3">
                       <input type="radio" name="scope" className="mt-1 h-4 w-4 accent-[#2438d6]" checked={form.knowledgeScope.mode === mode} onChange={() => set('knowledgeScope', { ...form.knowledgeScope, mode })} />
                       <span>
-                        <span className="block text-sm font-medium">{mode === 'all' ? 'All sources in the knowledge base' : 'Only the sources I select'}</span>
-                        <span className="block text-sm text-muted">{mode === 'all' ? 'Includes sources added later.' : 'Anything not ticked is invisible to this employee.'}</span>
+                        <span className="block text-sm font-medium">{mode === 'all' ? t('All sources in the knowledge base') : t('Only the sources I select')}</span>
+                        <span className="block text-sm text-muted">{mode === 'all' ? t('Includes sources added later.') : t('Anything not ticked is invisible to this employee.')}</span>
                       </span>
                     </label>
                   ))}
@@ -188,7 +204,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
                 {form.knowledgeScope.mode === 'selected' &&
                   (readySources.length === 0 ? (
                     <Notice tone="warn" title="No ready sources yet">
-                      Add knowledge first. <Link href="/app/knowledge" className="font-medium text-brand underline">Open the knowledge base</Link>
+                      <T>Add knowledge first.</T> <Link href="/app/knowledge" className="font-medium text-brand underline"><T>Open the knowledge base</T></Link>
                     </Notice>
                   ) : (
                     <ul className="divide-y divide-line-soft rounded-lg border border-line">
@@ -227,7 +243,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
                       <Toggle checked={setting.enabled} onChange={(enabled) => setTool(tool.id, { enabled })} label={tool.title} description={tool.description} disabled={disabled} />
                       {tool.id !== 'request_handover' && (
                         <label className="block sm:w-56">
-                          <span className="sr-only">Approval rule for {tool.title}</span>
+                          <span className="sr-only">{t('Approval rule for {tool}', { tool: t(tool.title) })}</span>
                           <Select value={setting.approval} disabled={disabled || !setting.enabled} onChange={(event) => setTool(tool.id, { approval: event.target.value as 'auto' | 'required' })}>
                             <option value="required">A person approves first</option>
                             <option value="auto">Runs on its own</option>
@@ -239,7 +255,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
                 })}
               </ul>
               <p className="border-t border-line-soft px-5 py-3 text-xs text-muted">
-                Tool proposals are made by fixed rules (an email address, a phone number, a date and time, a request for a person) — not by a language model — so they behave the same way every time.
+                <T>Tool proposals are made by fixed rules (an email address, a phone number, a date and time, a request for a person) — not by a language model — so they behave the same way every time.</T>
               </p>
             </Card>
           </div>
@@ -249,9 +265,13 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
           <Card>
             <CardHeader
               title="Test conversation"
-              description={chatMode === 'sandbox' ? `Uses saved version ${agent.currentVersion}. Nothing is written except the transcript.` : `Uses live version ${agent.publishedVersion ?? '—'}. Enabled tools really run.`}
+              description={
+                chatMode === 'sandbox'
+                  ? t('Uses saved version {n}. Nothing is written except the transcript.', { n: agent.currentVersion })
+                  : t('Uses live version {n}. Enabled tools really run.', { n: agent.publishedVersion ?? '—' })
+              }
               action={
-                <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label="Chat mode">
+                <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label={t('Chat mode')}>
                   {(['sandbox', 'live'] as const).map((mode) => {
                     const allowed = mode === 'sandbox' ? canEdit : canChat;
                     return (
@@ -263,7 +283,7 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
                         onClick={() => setChatMode(mode)}
                         className={cx('rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-40', chatMode === mode ? 'bg-ink text-white' : 'text-muted hover:text-ink')}
                       >
-                        {mode === 'sandbox' ? 'Sandbox' : 'Live'}
+                        {mode === 'sandbox' ? t('Sandbox') : t('Live')}
                       </button>
                     );
                   })}
@@ -273,8 +293,8 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
             {dirty && <Notice tone="warn" title="You have unsaved changes" className="m-4">Save first — the test uses the last saved version.</Notice>}
             {chatMode === 'live' && agent.status !== 'active' ? (
               <div className="p-8 text-center">
-                <p className="font-medium">This employee is {agent.status}</p>
-                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Live conversations need an active employee. {canEdit ? 'Use the sandbox, or activate it first.' : 'Ask an admin to activate it.'}</p>
+                <p className="font-medium">{t('This employee is {status}', { status: t(agent.status) })}</p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-muted"><T>Live conversations need an active employee.</T> {canEdit ? t('Use the sandbox, or activate it first.') : t('Ask an admin to activate it.')}</p>
               </div>
             ) : (
               <ChatPanel
@@ -288,6 +308,9 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
           </Card>
         )}
 
+        {/* Keyed by status: activating or pausing the employee changes whether the chat is live. */}
+        {tab === 'widget' && <WidgetSettings key={`${agent.status}-${agent.publishedVersion}`} agentId={agent.id} initial={widget} canEdit={canEdit} />}
+
         {tab === 'versions' && (
           <Card>
             <CardHeader title="Version history" description="Every save is kept. Restoring copies an old version forward; history is never rewritten." />
@@ -296,17 +319,19 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
                 <li key={version.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <span className="w-12 font-mono text-sm font-semibold">v{version.version}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{version.note || 'Edited'}</p>
+                    <p className="text-sm font-medium">{versionNote(version.note, t)}</p>
                     <p className="text-xs text-muted">
-                      {formatDateTime(version.createdAt)}
-                      {version.createdByName ? ` · ${version.createdByName}` : ''}
+                      {/* A phrase of its own, so that the Urdu text can keep "30 Nov 2026, 10:00" in one piece. */}
+                      {version.createdByName
+                        ? t('{date} · {name}', { date: formatDateTime(version.createdAt, undefined, locale), name: version.createdByName })
+                        : t('{date}', { date: formatDateTime(version.createdAt, undefined, locale) })}
                     </p>
                   </div>
-                  {version.version === agent.publishedVersion && <Badge tone="ok">Live</Badge>}
-                  {version.version === agent.currentVersion && <Badge tone="brand">Latest saved</Badge>}
+                  {version.version === agent.publishedVersion && <Badge tone="ok"><T>Live</T></Badge>}
+                  {version.version === agent.currentVersion && <Badge tone="brand"><T>Latest saved</T></Badge>}
                   {canEdit && version.version !== agent.currentVersion && (
                     <Button variant="secondary" size="sm" busy={isPending(`rollback-${version.id}`)} onClick={() => rollback(version)}>
-                      Restore
+                      <T>Restore</T>
                     </Button>
                   )}
                 </li>
@@ -318,12 +343,12 @@ export function EmployeeBuilder({ agent, sources, versions, tools, canEdit, canC
 
       {canEdit && (tab === 'setup' || tab === 'access') && (
         <div className="sticky bottom-0 -mx-4 mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-          <span className="mr-auto text-sm text-muted">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
+          <span className="me-auto text-sm text-muted">{dirty ? t('Unsaved changes') : t('All changes saved')}</span>
           <Button variant="ghost" disabled={!dirty || pending !== null} onClick={() => setForm(agent.config)}>
-            Discard
+            <T>Discard</T>
           </Button>
           <Button busy={isPending('save')} disabled={!dirty || pending !== null} onClick={save}>
-            Save as new version
+            <T>Save as new version</T>
           </Button>
         </div>
       )}

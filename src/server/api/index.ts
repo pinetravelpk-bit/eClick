@@ -2,5 +2,6 @@
 import './routes/auth';
 import './routes/agents';
 import './routes/records';
+import './routes/platform';
 
 export { handleApi } from './router';

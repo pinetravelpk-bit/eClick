@@ -42,6 +42,7 @@ export async function getConversation(orgId: string, conversationId: string) {
       title: conversations.title,
       status: conversations.status,
       channel: conversations.channel,
+      externalId: conversations.externalId,
       agentId: conversations.agentId,
       agentVersionId: conversations.agentVersionId,
       agentName: agents.name,

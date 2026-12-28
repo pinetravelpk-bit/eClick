@@ -15,17 +15,36 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "i18n:check": "tsx scripts/i18n-check.ts",
+    "admin": "tsx --env-file-if-exists=.env.local scripts/platform-admin.ts",
+    "backup": "bash scripts/backup.sh",
+    "restore": "bash scripts/restore.sh",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/slice.mjs"
+    "test:e2e": "node tests/e2e/slice.mjs",
+    "test:e2e:widget": "node tests/e2e/widget-account.mjs",
+    "test:e2e:security": "node tests/e2e/security-knowledge.mjs",
+    "test:e2e:channels": "node tests/e2e/channels-analytics.mjs",
+    "test:e2e:admin": "node tests/e2e/admin-billing.mjs",
+    "test:e2e:a11y": "node tests/e2e/accessibility.mjs",
+    "eval:model": "node scripts/eval-model.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/noto-naskh-arabic": "^6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
+    "@fontsource/noto-nastaliq-urdu": "^6.0.0",
     "bullmq": "^6.9.3",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "ioredis": "^6.2.0",
     "lucide-react": "^1.96.0",
+    "mammoth": "^1.13.1",
     "next": "^16.5.3",
+    "nodemailer": "^11.4.1",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "zod": "^4.6.7"
@@ -33,13 +52,23 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
     "drizzle-kit": "^0.31.11",
+    "jszip": "^3.10.2",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
   }
 }

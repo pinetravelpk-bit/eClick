@@ -22,6 +22,34 @@
       "when": 1798407417595,
       "tag": "0002_appointment_overlap",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798412848669,
+      "tag": "0003_widget_and_password_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798417921253,
+      "tag": "0004_account_channels_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798419375935,
+      "tag": "0005_inbound_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798420759694,
+      "tag": "0006_requested_plan",
+      "breakpoints": true
     }
   ]
 }

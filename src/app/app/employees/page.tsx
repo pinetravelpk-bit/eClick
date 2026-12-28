@@ -1,7 +1,10 @@
+import { T } from '@/components/i18n';
 import Link from 'next/link';
 import { Avatar, Badge, buttonClass, Card, EmptyState, PageHeader, StatusBadge } from '@/components/ui';
 import { requireSession } from '@/lib/page-session';
 import { timeAgo } from '@/lib/format';
+import { translator } from '@/lib/i18n';
+import { getLocale } from '@/lib/i18n-server';
 import { listAgents } from '@/server/agents';
 import { can } from '@/server/auth/rbac';
 import { planOf } from '@/server/plans';
@@ -13,17 +16,19 @@ export default async function EmployeesPage() {
   const agents = await listAgents(session.orgId);
   const plan = planOf(session.plan);
   const canBuild = can(session.role, 'agents:write');
+  const locale = await getLocale();
+  const t = translator(locale);
   return (
     <>
       <PageHeader
         eyebrow="AI employees"
         title="Your AI employees"
-        description={`${agents.length} of ${plan.employees} on the ${plan.name} plan.`}
-        action={canBuild && <Link href="/app/marketplace" className={buttonClass('primary')}>Add employee</Link>}
+        description={t('{count} of {limit} on the {plan} plan.', { count: agents.length, limit: plan.employees, plan: t(plan.name) })}
+        action={canBuild && <Link href="/app/marketplace" className={buttonClass('primary')}><T>Add employee</T></Link>}
       />
       {agents.length === 0 ? (
         <Card>
-          <EmptyState title="No AI employees yet" action={canBuild && <Link href="/app/marketplace" className={buttonClass('primary')}>Choose a role template</Link>}>
+          <EmptyState title="No AI employees yet" action={canBuild && <Link href="/app/marketplace" className={buttonClass('primary')}><T>Choose a role template</T></Link>}>
             {canBuild ? 'Pick a role in the marketplace to create your first employee. It starts as a draft with no tools enabled.' : 'An owner or admin can create AI employees from the marketplace.'}
           </EmptyState>
         </Card>
@@ -36,13 +41,13 @@ export default async function EmployeesPage() {
                   <Avatar name={agent.name} department={agent.department} />
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate font-semibold tracking-tight">{agent.name}</h2>
-                    <p className="text-xs text-muted">{agent.department}</p>
+                    <p className="text-xs text-muted">{t(agent.department)}</p>
                   </div>
                   <StatusBadge status={agent.status} />
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  {agent.status === 'active' && agent.publishedVersionId !== agent.currentVersionId && <Badge tone="warn">Unpublished changes</Badge>}
-                  <span>Updated {timeAgo(agent.updatedAt)}</span>
+                  {agent.status === 'active' && agent.publishedVersionId !== agent.currentVersionId && <Badge tone="warn"><T>Unpublished changes</T></Badge>}
+                  <span>{t('Updated {when}', { when: timeAgo(agent.updatedAt, Date.now(), locale) })}</span>
                 </div>
               </Link>
             </li>

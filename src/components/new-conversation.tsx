@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from './i18n';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ChatPanel } from './chat-panel';
@@ -14,10 +15,10 @@ export function NewConversation({ agents }: { agents: Array<{ id: string; name: 
     <Card>
       <CardHeader
         title="Start a live conversation"
-        description="You play the customer. This is the internal channel — a public website widget is not built yet."
+        description="You play the customer. This is the internal channel, for trying an employee out. For real visitors, switch on Website chat in the employee's settings."
         action={
           <label>
-            <span className="sr-only">AI employee</span>
+            <span className="sr-only"><T>AI employee</T></span>
             <Select value={agentId} onChange={(event) => setAgentId(event.target.value)} className="w-56">
               {agents.map((item) => (
                 <option key={item.id} value={item.id}>

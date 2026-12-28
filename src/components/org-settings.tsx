@@ -1,5 +1,6 @@
 'use client';
 
+import { T } from './i18n';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api-client';
@@ -42,7 +43,7 @@ export function OrgSettings({ name, timezone, timezones, canManage }: { name: st
       {canManage && (
         <div className="sm:col-span-2">
           <Button type="submit" busy={isPending('save')} disabled={!dirty || !form.name.trim()}>
-            Save changes
+            <T>Save changes</T>
           </Button>
         </div>
       )}

@@ -1,10 +1,10 @@
 'use client';
 
+import { Ago, T, useT } from './i18n';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api-client';
-import { timeAgo } from '@/lib/format';
 import { useAction } from '@/lib/use-action';
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Notice, Select, StatusBadge, Textarea, Toggle } from './ui';
 
@@ -17,6 +17,7 @@ const empty = { name: '', trigger: 'manual', action: 'create_task', template: ''
 
 export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }: { workflows: Workflow[]; runs: Run[]; canWrite: boolean; canRun: boolean; queueMode: string }) {
   const router = useRouter();
+  const t = useT();
   const { run, error, isPending } = useAction();
   const [form, setForm] = useState(empty);
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -43,7 +44,7 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
       api<{ queued: boolean; run: { status: string } | null }>('POST', `/workflows/${workflow.id}/run`, { input: inputs[workflow.id] ?? '' }, { 'Idempotency-Key': crypto.randomUUID() }),
     );
     if (result) {
-      setNotice(result.queued ? `“${workflow.name}” was queued. The worker will run it shortly.` : `“${workflow.name}” ran. See the result below and in Approvals.`);
+      setNotice(result.queued ? t('“{name}” was queued. The worker will run it shortly.', { name: workflow.name }) : t('“{name}” ran. See the result below and in Approvals.', { name: workflow.name }));
       setInputs({ ...inputs, [workflow.id]: '' });
       router.refresh();
     }
@@ -56,7 +57,7 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
 
       {canWrite && (
         <Card>
-          <CardHeader title="New workflow" description="One trigger, one action. Drafts are never sent automatically — no outbound channel is connected." />
+          <CardHeader title="New workflow" description="One trigger, one action. A draft is never sent on its own: a person approves it first. It is then emailed if email is connected under Channels and the lead agreed to be contacted; otherwise it is only recorded." />
           <form onSubmit={create} className="grid gap-4 p-5 sm:grid-cols-3">
             <Field label="Name">
               <Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required maxLength={120} placeholder="e.g. Follow up new leads" />
@@ -84,13 +85,13 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
               className="sm:col-span-3"
               hint={
                 <>
-                  Placeholders: <code>{'{{input}}'}</code>
+                  {t('Placeholders:')} <code>{'{{input}}'}</code>
                   {form.trigger === 'lead.created' && (
                     <>
                       , <code>{'{{lead.name}}'}</code>, <code>{'{{lead.requirement}}'}</code>
                     </>
                   )}
-                  . Unknown placeholders are left as written.
+                  {t('. Unknown placeholders are left as written.')}
                 </>
               }
             >
@@ -107,7 +108,7 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
             </div>
             <div className="sm:col-span-3">
               <Button type="submit" busy={isPending('create')} disabled={!form.name.trim() || !form.template.trim()}>
-                Create workflow
+                <T>Create workflow</T>
               </Button>
             </div>
           </form>
@@ -126,10 +127,10 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
                   <div className="min-w-0 flex-1 basis-64">
                     <p className="font-medium">{workflow.name}</p>
                     <p className="mt-0.5 text-xs text-muted">
-                      {TRIGGER_LABELS[workflow.trigger] ?? workflow.trigger} → {ACTION_LABELS[workflow.action] ?? workflow.action}
+                      {t(TRIGGER_LABELS[workflow.trigger] ?? workflow.trigger)} {t('→')} {t(ACTION_LABELS[workflow.action] ?? workflow.action)}
                     </p>
                   </div>
-                  {workflow.requiresApproval && <Badge>Needs approval</Badge>}
+                  {workflow.requiresApproval && <Badge><T>Needs approval</T></Badge>}
                   <StatusBadge status={workflow.enabled ? 'enabled' : 'disabled'} />
                 </div>
                 <p className="mt-3 whitespace-pre-wrap rounded-lg border border-line-soft bg-paper/60 p-3 text-sm">{workflow.template}</p>
@@ -137,25 +138,25 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
                   {canRun && workflow.enabled && (
                     <>
                       <label className="min-w-0 flex-1 basis-56">
-                        <span className="mb-1 block text-xs font-medium text-muted">Input for {'{{input}}'} (optional)</span>
+                        <span className="mb-1 block text-xs font-medium text-muted">{t('Input for {token} (optional)', { token: '{{input}}' })}</span>
                         <Input value={inputs[workflow.id] ?? ''} onChange={(event) => setInputs({ ...inputs, [workflow.id]: event.target.value })} maxLength={2000} />
                       </label>
                       <Button variant="secondary" busy={isPending(`run-${workflow.id}`)} onClick={() => runNow(workflow)}>
-                        Run now
+                        <T>Run now</T>
                       </Button>
                     </>
                   )}
                   {canWrite && (
                     <>
                       <Button variant="ghost" busy={isPending(`toggle-${workflow.id}`)} onClick={() => act(`toggle-${workflow.id}`, () => api('PATCH', `/workflows/${workflow.id}`, { enabled: !workflow.enabled }))}>
-                        {workflow.enabled ? 'Disable' : 'Enable'}
+                        {workflow.enabled ? t('Disable') : t('Enable')}
                       </Button>
                       <Button
                         variant="danger"
                         busy={isPending(`delete-${workflow.id}`)}
-                        onClick={() => window.confirm(`Delete the workflow “${workflow.name}”? Its run history is removed too.`) && act(`delete-${workflow.id}`, () => api('DELETE', `/workflows/${workflow.id}`))}
+                        onClick={() => window.confirm(t('Delete the workflow “{name}”? Its run history is removed too.', { name: workflow.name })) && act(`delete-${workflow.id}`, () => api('DELETE', `/workflows/${workflow.id}`))}
                       >
-                        Delete
+                        <T>Delete</T>
                       </Button>
                     </>
                   )}
@@ -176,11 +177,11 @@ export function WorkflowManager({ workflows, runs, canWrite, canRun, queueMode }
               <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
                 <span className="min-w-0 flex-1 basis-48 font-medium">{item.workflowName}</span>
                 <span className="text-xs text-muted">
-                  {TRIGGER_LABELS[item.trigger] ?? item.trigger} · {timeAgo(item.createdAt)}
+                  {t(TRIGGER_LABELS[item.trigger] ?? item.trigger)} · <Ago value={item.createdAt} />
                 </span>
                 {item.taskId && (
                   <Link href="/app/tasks" className="text-xs font-medium text-brand hover:underline">
-                    Task created
+                    <T>Task created</T>
                   </Link>
                 )}
                 <StatusBadge status={item.status} />

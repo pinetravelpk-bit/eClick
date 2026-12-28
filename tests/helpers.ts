@@ -27,10 +27,17 @@ export class Client {
     return { status: response.status, data: payload.data, error: payload.error, raw: response };
   }
 
+  /** Sends a multipart form (a file upload). */
+  async upload<T = any>(path: string, form: FormData): Promise<ApiResponse<T>> {
+    const response = await handleApi(new Request(`http://localhost:3000/api/v1${path}`, { method: 'POST', headers: this.cookie ? { cookie: this.cookie } : {}, body: form }));
+    const payload = response.headers.get('content-type')?.includes('application/json') ? await response.clone().json() : {};
+    return { status: response.status, data: payload.data, error: payload.error, raw: response };
+  }
+
   get = <T = any>(path: string) => this.request<T>('GET', path);
   post = <T = any>(path: string, body: unknown = {}, headers?: Record<string, string>) => this.request<T>('POST', path, body, headers);
   patch = <T = any>(path: string, body: unknown = {}) => this.request<T>('PATCH', path, body);
-  delete = <T = any>(path: string) => this.request<T>('DELETE', path);
+  delete = <T = any>(path: string, body?: unknown) => this.request<T>('DELETE', path, body);
 }
 
 export const uniqueEmail = (prefix = 'user') => `${prefix}-${randomUUID().slice(0, 8)}@example.test`;

@@ -1,11 +1,19 @@
 import { splitSentences } from './text';
 
-const TARGET = 700;
-const MAX = 1000;
+/** No passage is longer than this, even a single run-on sentence. */
+const MAX = 600;
+
+const endsSentence = (text: string) => /[.!?۔؟:;]["')\]]?$/u.test(text);
 
 /**
- * Splits text into passages of roughly 700 characters on paragraph and sentence boundaries, so each
- * passage is a self-contained unit that can be retrieved and cited on its own.
+ * Splits text into passages of about one sentence.
+ *
+ * Passages are deliberately small: a passage is what a question is matched against, and a paragraph
+ * that covers parking, pets and breakfast matches none of those questions well. The surrounding
+ * passages are added back at retrieval time, so the answer still sees the context.
+ *
+ * A heading (a short line without closing punctuation) or a fragment of a few characters is kept
+ * with the sentence that follows it.
  */
 export function chunkText(text: string): string[] {
   const paragraphs = text
@@ -16,26 +24,33 @@ export function chunkText(text: string): string[] {
 
   const units: string[] = [];
   for (const paragraph of paragraphs) {
-    if (paragraph.length <= MAX) {
-      units.push(paragraph);
-      continue;
-    }
     for (const sentence of splitSentences(paragraph)) {
-      // A single run-on sentence longer than MAX is cut hard so no chunk is unbounded.
       for (let i = 0; i < sentence.length; i += MAX) units.push(sentence.slice(i, i + MAX));
     }
   }
 
   const chunks: string[] = [];
-  let current = '';
+  let carried = '';
   for (const unit of units) {
-    if (current && current.length + unit.length + 1 > TARGET) {
-      chunks.push(current);
-      current = unit;
+    const joined = carried ? `${carried}${endsSentence(carried) ? ' ' : '\n'}${unit}` : unit;
+    if (joined.length > MAX) {
+      chunks.push(carried);
+      carried = unit;
+      continue;
+    }
+    const isFragment = joined.length < 15 || (joined.length < 40 && !endsSentence(joined));
+    if (isFragment) {
+      carried = joined;
     } else {
-      current = current ? `${current}\n${unit}` : unit;
+      chunks.push(joined);
+      carried = '';
     }
   }
-  if (current) chunks.push(current);
+  if (carried) {
+    // A trailing fragment has nothing after it: attach it to the previous passage if it fits.
+    const last = chunks.at(-1);
+    if (last && last.length + carried.length + 1 <= MAX) chunks[chunks.length - 1] = `${last} ${carried}`;
+    else chunks.push(carried);
+  }
   return chunks;
 }

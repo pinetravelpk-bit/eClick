@@ -19,11 +19,13 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Pin the workspace root to this folder so a lockfile in a parent directory is never picked up.
   turbopack: { root: path.resolve(import.meta.dirname) },
-  serverExternalPackages: ['pg', 'bullmq', 'ioredis'],
+  serverExternalPackages: ['pg', 'bullmq', 'ioredis', 'pdfjs-dist', 'mammoth', 'exceljs', 'nodemailer'],
   async headers() {
     return [
       {
-        source: '/:path*',
+        // Everything except the chat widget's frame (/widget/<key>): that one document must be allowed inside
+        // the customer websites listed for it, so it sets its own, stricter policy in src/server/widget-frame.ts.
+        source: '/((?!widget/).*)',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

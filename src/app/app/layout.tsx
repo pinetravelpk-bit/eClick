@@ -2,6 +2,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Shell, type NavKey } from '@/components/shell';
+import { Notice } from '@/components/ui';
+import { getT } from '@/lib/i18n-server';
 import { requireSession } from '@/lib/page-session';
 import { can, ROLE_LABELS, type Permission } from '@/server/auth/rbac';
 import { config } from '@/server/config';
@@ -21,6 +23,8 @@ const NAV_PERMISSIONS: Record<NavKey, Permission> = {
   leads: 'crm:read',
   appointments: 'appointments:read',
   workflows: 'workflows:read',
+  analytics: 'analytics:read',
+  channels: 'messages:send',
   usage: 'usage:read',
   team: 'members:read',
   settings: 'org:read',
@@ -42,16 +46,40 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     can(session.role, 'conversations:read') ? count(schema.conversations, 'human') : 0,
   ]);
 
+  const suspendedReason = session.suspended
+    ? ((await getDb().select({ reason: schema.organizations.suspendedReason }).from(schema.organizations).where(eq(schema.organizations.id, session.orgId)).limit(1))[0]?.reason ?? '')
+    : '';
+  const t = await getT();
+  const [beforeLink, afterLink = ''] = t(
+    'Nothing has been deleted. While it is suspended, AI employees do not answer, the website chat is off and the screens of this workspace cannot be used. An owner can still {link}. Contact the platform operator to have it reactivated.',
+  ).split('{link}');
+
   return (
     <Shell
-      allowed={allowed}
+      allowed={session.suspended ? [] : allowed}
+      platformAdmin={session.platformAdmin}
       badges={{ tasks: awaiting, conversations: handovers }}
       user={{ name: session.userName, email: session.email, roleLabel: ROLE_LABELS[session.role] }}
       organization={{ id: session.orgId, name: session.orgName }}
       organizations={organizations.map(({ id, name }) => ({ id, name }))}
       aiMode={config.aiProvider}
     >
-      {children}
+      {session.suspended ? (
+        <div className="mx-auto max-w-2xl py-10">
+          <Notice tone="danger" title="This organization has been suspended by the platform operator">
+            <p>{suspendedReason ? t('Reason given: {reason}', { reason: suspendedReason }) : t('No reason was given.')}</p>
+            <p className="mt-2">
+              {beforeLink}
+              <a href="/api/v1/organizations/current/export" className="font-medium underline">
+                {t('download the organization’s data')}
+              </a>
+              {afterLink}
+            </p>
+          </Notice>
+        </div>
+      ) : (
+        children
+      )}
     </Shell>
   );
 }
