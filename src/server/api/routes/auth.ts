@@ -42,6 +42,7 @@ import {
 } from '../../orgs';
 import { overview } from '../../overview';
 import { PLAN_IDS, PLANS, planOf, type PlanId } from '../../plans';
+import { billingState, getInvoice, listInvoices, requestPlan } from '../../platform';
 import { rateLimit } from '../../ratelimit';
 import { isValidTimeZone } from '../../time';
 import { usageSummary } from '../../usage';
@@ -278,14 +279,23 @@ route('GET', '/analytics/overview', { permission: 'org:read' }, ({ session }) =>
 route('GET', '/billing/usage', { permission: 'usage:read' }, async ({ session }) => ({
   plan: session.plan,
   plans: PLANS,
-  paymentMode: 'local-simulation-no-charge',
+  paymentMode: config.billingMode === 'invoice' ? 'manual-invoices-no-online-payment' : 'local-simulation-no-charge',
   ...(await usageSummary(session.orgId, session.plan)),
 }));
 
 route('PATCH', '/billing/plan', { permission: 'billing:manage', body: z.object({ plan: z.enum(PLAN_IDS as [PlanId, ...PlanId[]]) }) }, async ({ session, body }) => {
+  if (config.billingMode === 'invoice') {
+    // The platform operator sets the plan after payment; the organization can only say which one it wants.
+    await requestPlan(session, body.plan);
+    return { ok: true, plan: session.plan, requested: body.plan === session.plan ? '' : body.plan, charged: false };
+  }
   await setPlan(session, body.plan, planOf(body.plan).employees);
-  return { ok: true, plan: body.plan, charged: false };
+  return { ok: true, plan: body.plan, requested: '', charged: false };
 });
+
+route('GET', '/billing/invoices', { permission: 'usage:read' }, async ({ session }) => ({ ...(await billingState(session.orgId)), invoices: await listInvoices(session.orgId) }));
+
+route('GET', '/billing/invoices/:invoiceId', { permission: 'usage:read' }, ({ session, params }) => getInvoice(session.orgId, params.invoiceId));
 
 route('GET', '/audit', { permission: 'audit:read' }, ({ session }) => listAudit(session.orgId, 200));
 

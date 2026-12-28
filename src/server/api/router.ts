@@ -3,6 +3,7 @@ import { can, type Permission } from '../auth/rbac';
 import { readCookie, resolveSession, SESSION_COOKIE, type Session } from '../auth/session';
 import { config } from '../config';
 import { ApiError, badRequest, forbidden, unauthorized } from '../errors';
+import { assertPlatformAdmin } from '../platform';
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
@@ -28,6 +29,7 @@ type Route = {
   isPublic: boolean;
   body?: z.ZodType;
   handler: Handler<any, any>;
+  platform?: boolean;
 };
 
 const routes: Route[] = [];
@@ -59,6 +61,14 @@ export function route<Z extends z.ZodType = z.ZodUndefined>(
   handler: Handler<z.infer<Z>, Session>,
 ) {
   routes.push({ method, ...compile(path), permission: options.permission, isPublic: false, body: options.body, handler });
+}
+
+/**
+ * A route for the people who run the installation. It ignores organization roles; the caller must be a
+ * platform administrator, checked before the request body is even read. Everyone else gets "not found".
+ */
+export function platformRoute<Z extends z.ZodType = z.ZodUndefined>(method: Method, path: string, options: { body?: Z }, handler: Handler<z.infer<Z>, Session>) {
+  routes.push({ method, ...compile(path), permission: null, isPublic: false, platform: true, body: options.body, handler });
 }
 
 class Created {
@@ -155,6 +165,7 @@ export async function handleApi(req: Request): Promise<Response> {
       if (session.suspended && !SUSPENDED_ALLOWED.test(path)) {
         throw new ApiError(403, 'org_suspended', 'This organization has been suspended by the platform administrator. Contact support.');
       }
+      if (r.platform) assertPlatformAdmin(session);
       if (r.permission && !can(session.role, r.permission)) throw forbidden();
     }
     // Identifiers are UUIDs; anything else cannot exist, so answer 404 instead of a database error.

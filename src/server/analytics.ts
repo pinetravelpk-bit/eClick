@@ -72,7 +72,8 @@ export async function getAnalytics(orgId: string, timeZone: string, days: Analyt
           eq(schema.auditLogs.orgId, orgId),
           gte(schema.auditLogs.createdAt, since),
           sql`${schema.auditLogs.action} in ('conversation.request_handover', 'conversation.take_over')`,
-          sql`exists (select 1 from conversations c where c.org_id = ${schema.auditLogs.orgId} and c.id::text = ${schema.auditLogs.targetId} and c.channel <> 'sandbox')`,
+          // Table names are spelled out: a bare column name inside the subquery would mean the subquery's own table.
+          sql`exists (select 1 from conversations c where c.org_id = "audit_logs"."org_id" and c.id::text = "audit_logs"."target_id" and c.channel <> 'sandbox')`,
         ),
       ),
     // The customer's question just before a reply that found nothing: what to add to the knowledge base.

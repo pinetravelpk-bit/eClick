@@ -13,6 +13,7 @@ import {
   Send,
   MessagesSquare,
   Settings,
+  ShieldCheck,
   Store,
   UserRoundSearch,
   Users,
@@ -53,9 +54,10 @@ type Props = {
   organization: { id: string; name: string };
   organizations: Array<{ id: string; name: string }>;
   aiMode: 'offline' | 'ollama';
+  platformAdmin?: boolean;
 };
 
-export function Shell({ children, allowed, badges, user, organization, organizations, aiMode }: Props) {
+export function Shell({ children, allowed, badges, user, organization, organizations, aiMode, platformAdmin }: Props) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
@@ -160,6 +162,11 @@ export function Shell({ children, allowed, badges, user, organization, organizat
             </>
           )}
         </p>
+        {platformAdmin && (
+          <Link href="/admin" className="mb-2 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-citrus hover:bg-white/5">
+            <ShieldCheck size={17} aria-hidden="true" /> Platform administration
+          </Link>
+        )}
         <div className="flex items-center gap-2.5 px-1">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{user.name}</p>
@@ -174,13 +181,13 @@ export function Shell({ children, allowed, badges, user, organization, organizat
   );
 
   return (
-    <div className="min-h-dvh lg:pl-64">
+    <div className="min-h-dvh lg:pl-64 print:pl-0">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-white">
         Skip to content
       </a>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block print:hidden">{sidebar}</aside>
 
-      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-paper/95 px-4 backdrop-blur lg:hidden">
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-paper/95 px-4 backdrop-blur lg:hidden print:hidden">
         <Logo href="/app" />
         <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink hover:bg-ink/5" aria-label="Open menu" aria-expanded={open}>
           <Menu size={22} />

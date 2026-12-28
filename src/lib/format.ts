@@ -20,3 +20,13 @@ export function timeAgo(value: string | Date, now = Date.now()) {
 export const titleCase = (value: string) => value.replace(/[_.-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
+
+/** A calendar date stored as a UTC instant (invoice periods, paid-until dates), shown without shifting the day. */
+export function formatDay(value: string | Date) {
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value));
+}
+
+/** Money kept in minor units (paisa, cents). */
+export function formatMoney(amountMinor: number, currency: string) {
+  return `${currency} ${(amountMinor / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}

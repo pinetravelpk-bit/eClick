@@ -7,7 +7,7 @@ import { Badge, Button, Notice } from './ui';
 
 type Plan = { name: string; priceUsd: number; employees: number; monthlyRequests: number };
 
-export function PlanPicker({ plans, current, canManage }: { plans: Record<string, Plan>; current: string; canManage: boolean }) {
+export function PlanPicker({ plans, current, canManage, mode = 'simulation', requested = '' }: { plans: Record<string, Plan>; current: string; canManage: boolean; mode?: 'simulation' | 'invoice'; requested?: string }) {
   const router = useRouter();
   const { run, error, isPending, pending } = useAction();
 
@@ -36,9 +36,19 @@ export function PlanPicker({ plans, current, canManage }: { plans: Record<string
                 <li>{plan.employees.toLocaleString('en')} active AI employee{plan.employees === 1 ? '' : 's'}</li>
                 <li>{plan.monthlyRequests.toLocaleString('en')} AI replies per month</li>
               </ul>
-              {canManage && !active && (
+              {mode === 'invoice' && requested === id && (
+                <p className="mt-4 text-sm font-medium text-brand-dark">
+                  Requested. You will get an invoice.{' '}
+                  {canManage && (
+                    <button type="button" className="underline" onClick={() => choose(current)} disabled={pending !== null}>
+                      Withdraw
+                    </button>
+                  )}
+                </p>
+              )}
+              {canManage && !active && !(mode === 'invoice' && requested === id) && (
                 <Button variant="secondary" size="sm" className="mt-4" busy={isPending(id)} disabled={pending !== null} onClick={() => choose(id)}>
-                  Switch — no charge
+                  {mode === 'invoice' ? 'Ask for this plan' : 'Switch — no charge'}
                 </Button>
               )}
             </li>

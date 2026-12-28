@@ -15,10 +15,14 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "admin": "tsx --env-file-if-exists=.env.local scripts/platform-admin.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/slice.mjs",
     "test:e2e:widget": "node tests/e2e/widget-account.mjs",
+    "test:e2e:security": "node tests/e2e/security-knowledge.mjs",
+    "test:e2e:channels": "node tests/e2e/channels-analytics.mjs",
+    "test:e2e:admin": "node tests/e2e/admin-billing.mjs",
     "eval:model": "node scripts/eval-model.mjs"
   },
   "dependencies": {

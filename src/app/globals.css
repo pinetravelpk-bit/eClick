@@ -77,3 +77,10 @@ body {
   animation: blink 1s steps(1) infinite;
   color: var(--color-brand);
 }
+
+/* Printing (invoices): white paper, no screen chrome. */
+@media print {
+  body {
+    background: #fff;
+  }
+}

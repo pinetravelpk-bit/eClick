@@ -50,6 +50,8 @@ export const organizations = pgTable('organizations', {
   /** Billing state kept by the platform operator. No payment provider is connected. */
   planStatus: text('plan_status').notNull().default('active'), // active | past_due | cancelled
   paidUntil: timestamp('paid_until', { withTimezone: true }),
+  /** A plan the organization asked for while plans are set by the platform operator. Empty: none. */
+  requestedPlan: text('requested_plan').notNull().default(''),
   /** Set by a platform administrator; a suspended organization cannot use the product. */
   suspendedAt: timestamp('suspended_at', { withTimezone: true }),
   suspendedReason: text('suspended_reason').notNull().default(''),

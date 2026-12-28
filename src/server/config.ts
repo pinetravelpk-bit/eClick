@@ -53,6 +53,21 @@ export const config = {
   get mailFrom() {
     return process.env.MAIL_FROM ?? '';
   },
+  /**
+   * How plans are changed. "simulation": an organization switches plan itself and nothing is charged.
+   * "invoice": the platform operator sets the plan after payment; organizations can only ask for one.
+   */
+  get billingMode(): 'simulation' | 'invoice' {
+    return process.env.BILLING_MODE === 'invoice' ? 'invoice' : 'simulation';
+  },
+  /** How to pay an invoice (bank account, wallet number, reference to quote). Shown on invoices. */
+  get billingInstructions() {
+    return (process.env.BILLING_INSTRUCTIONS ?? '').replace(/\\n/g, '\n').slice(0, 2000);
+  },
+  /** Who issues invoices: a name and address block for the invoice header. */
+  get billingIssuer() {
+    return (process.env.BILLING_ISSUER ?? '').replace(/\\n/g, '\n').slice(0, 500);
+  },
   /** Key for encrypting stored secrets (authenticator secrets, an organization's channel credentials). */
   get appSecret() {
     const value = process.env.APP_SECRET ?? '';
